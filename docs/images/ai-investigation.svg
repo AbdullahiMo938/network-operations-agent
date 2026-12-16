@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="660" viewBox="0 0 1600 660" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<title>AI investigation — facts first, AI explains</title>
+<defs>
+  <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5f6368"/></marker>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.08"/></filter>
+</defs>
+<rect width="1600" height="660" fill="#ffffff"/>
+<text x="800" y="50" text-anchor="middle" font-size="26" font-weight="700" fill="#1c1c1c">AI investigation — facts first, AI explains</text>
+<g transform="translate(0 -60)">
+<path d="M280 250 L310 250 L310 300 L340 300" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M280 460 L310 460 L310 410 L340 410" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M670 355 L730 355" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M920 355 L955 355 L955 245 L990 245" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M920 355 L955 355 L955 465 L990 465" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#head)"/>
+<path d="M1250 245 L1285 245 L1285 340 L1320 340" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M1250 465 L1285 465 L1285 370 L1320 370" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#head)"/>
+<path d="M1445 500 L1445 405" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<g filter="url(#shadow)"><rect x="40" y="210" width="240" height="80" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(56 236) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></g>
+<text x="98" y="246" font-size="15" font-weight="650" fill="#1c1c1c">Question</text>
+<text x="98" y="265" font-size="13" font-weight="400" fill="#5f6368">+ optional website</text>
+<g filter="url(#shadow)"><rect x="40" y="420" width="240" height="80" rx="12" fill="#e8f1fc" stroke="#257DE0" stroke-width="1.3"/></g>
+<g transform="translate(56 446) scale(1.1666666666666667)" fill="none" stroke="#257DE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g>
+<text x="98" y="456" font-size="15" font-weight="650" fill="#1c1c1c">Stored data</text>
+<text x="98" y="475" font-size="13" font-weight="400" fill="#5f6368">checks &amp; incidents</text>
+<g filter="url(#shadow)"><rect x="340" y="195" width="330" height="320" rx="12" fill="#f3f8fe" stroke="#257DE0" stroke-width="2"/></g>
+<g transform="translate(356 211) scale(1.0833333333333333)" fill="none" stroke="#257DE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></g>
+<text x="396" y="226" font-size="15" font-weight="650" fill="#1c1c1c">Deterministic analysis</text>
+<text x="396" y="263" font-size="15" font-weight="400" fill="#5f6368">•  Response-time anomalies</text>
+<text x="396" y="299" font-size="15" font-weight="400" fill="#5f6368">•  Repeated failures &amp; flapping</text>
+<text x="396" y="335" font-size="15" font-weight="400" fill="#5f6368">•  Incident history &amp; MTTR</text>
+<text x="396" y="371" font-size="15" font-weight="400" fill="#5f6368">•  Likely causes + evidence</text>
+<text x="396" y="407" font-size="15" font-weight="400" fill="#5f6368">•  Troubleshooting steps</text>
+<text x="396" y="443" font-size="15" font-weight="400" fill="#5f6368">•  Incident summaries</text>
+<g filter="url(#shadow)"><rect x="730" y="315" width="190" height="80" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(746 341) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></g>
+<text x="788" y="351" font-size="15" font-weight="650" fill="#1c1c1c">Findings</text>
+<text x="788" y="370" font-size="13" font-weight="400" fill="#5f6368">JSON</text>
+<g filter="url(#shadow)"><rect x="990" y="200" width="260" height="90" rx="12" fill="#f0ecfc" stroke="#6A4CE2" stroke-width="1.3"/></g>
+<g transform="translate(1006 231) scale(1.1666666666666667)" fill="none" stroke="#6A4CE2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z"/></g>
+<text x="1048" y="241" font-size="15" font-weight="650" fill="#1c1c1c">Workers AI</text>
+<text x="1048" y="260" font-size="13" font-weight="400" fill="#5f6368">writes the summary</text>
+<g filter="url(#shadow)"><rect x="990" y="420" width="260" height="90" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3" stroke-dasharray="7 5"/></g>
+<g transform="translate(1006 451) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></g>
+<text x="1048" y="461" font-size="15" font-weight="650" fill="#1c1c1c">Plain-text summary</text>
+<text x="1048" y="480" font-size="13" font-weight="400" fill="#5f6368">built from the findings</text>
+<g filter="url(#shadow)"><rect x="1320" y="305" width="250" height="100" rx="12" fill="#e8f1fc" stroke="#257DE0" stroke-width="1.3"/></g>
+<g transform="translate(1336 341) scale(1.1666666666666667)" fill="none" stroke="#257DE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></g>
+<text x="1378" y="351" font-size="15" font-weight="650" fill="#1c1c1c">Saved investigation</text>
+<text x="1378" y="370" font-size="13" font-weight="400" fill="#5f6368">findings + summary + chat</text>
+<g filter="url(#shadow)"><rect x="1320" y="500" width="250" height="90" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(1336 531) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l2-5.5A8.4 8.4 0 1 1 21 11.5z"/></g>
+<text x="1378" y="541" font-size="15" font-weight="650" fill="#1c1c1c">Follow-up questions</text>
+<text x="1378" y="560" font-size="13" font-weight="400" fill="#5f6368">reuse the original findings</text>
+<rect x="882" y="402" width="146" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="955" y="416" text-anchor="middle" font-size="12.5" font-weight="400" fill="#5f6368">if AI is unavailable</text>
+<rect x="340" y="650" width="1230" height="40" rx="10" fill="#f6f7f9" stroke="#e3e5e8"/>
+<g transform="translate(354 659) scale(0.9166666666666666)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></g>
+<text x="386" y="675" font-size="14" fill="#3c4043">The AI never invents data — it only explains findings computed from real monitoring results.</text>
+</g>
+</svg>

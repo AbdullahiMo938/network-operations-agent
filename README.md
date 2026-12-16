@@ -64,45 +64,11 @@ A deterministic analysis engine runs first. Workers AI then explains its finding
 
 ### Monitoring cycle
 
-```mermaid
-sequenceDiagram
-    participant C as Cron Trigger
-    participant W as Worker
-    participant S as Website
-    participant D as Durable Object
-    participant X as Discord
-    C->>W: scheduled()
-    par for every site
-        W->>S: GET (5s timeout)
-        S-->>W: status / timeout
-        opt failed
-            W->>S: re-check once
-        end
-    end
-    loop each result
-        W->>D: processCheck(result)
-        D-->>W: opened | resolved | none
-        alt opened
-            W->>X: 🔴 WEBSITE DOWN
-        else resolved
-            W->>X: 🟢 WEBSITE RECOVERED (+ duration)
-        end
-        W->>D: recordNotification(success / error)
-    end
-```
+![Monitoring cycle](docs/images/monitoring-cycle.svg)
 
 ### AI investigation
 
-```mermaid
-flowchart LR
-    Q[Question + optional URL] --> A[Deterministic analysis<br/>anomalies · repeated failures<br/>history · causes · steps]
-    ST[(Checks & incidents)] --> A
-    A --> F[Findings JSON]
-    F --> LLM[Workers AI]
-    LLM -->|summary| INV[(Stored investigation)]
-    F -->|AI unavailable| FB[Deterministic summary] --> INV
-    INV --> FU[Follow-up questions<br/>with findings as context]
-```
+![AI investigation flow](docs/images/ai-investigation.svg)
 
 ### Code layout
 
