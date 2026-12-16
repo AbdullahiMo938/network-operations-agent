@@ -60,20 +60,7 @@ A deterministic analysis engine runs first. Workers AI then explains its finding
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Cloudflare
-        CRON[Cron Trigger<br/>every 5 min] --> W
-        W[Worker<br/>src/index.ts] -->|RPC| DO[(NetworkOperationsAgent<br/>Durable Object<br/>SQLite state)]
-        W -->|explain findings| AI[Workers AI<br/>GLM-4.7-flash]
-        ASSETS[Static assets<br/>React dashboard] 
-    end
-    W -->|HTTP checks| SITES[Monitored websites]
-    W -->|webhook| DISCORD[Discord channel]
-    USER[Browser] -->|GET /| ASSETS
-    USER -->|GET /api/dashboard| W
-    ADMIN[Operator / curl] -->|Bearer token<br/>/api/investigate, /ask| W
-```
+![Network Operations Agent architecture](docs/images/architecture.svg)
 
 ### Monitoring cycle
 

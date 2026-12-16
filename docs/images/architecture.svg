@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="880" viewBox="0 0 1600 880" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<title>Network Operations Agent — Architecture</title>
+<defs>
+  <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5f6368"/></marker>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.08"/></filter>
+</defs>
+<rect width="1600" height="880" fill="#ffffff"/>
+<text x="800" y="50" text-anchor="middle" font-size="26" font-weight="700" fill="#1c1c1c">Network Operations Agent — Architecture</text>
+<rect x="320" y="100" width="880" height="760" rx="18" fill="#fffaf5" stroke="#F38020" stroke-width="1.6" stroke-dasharray="8 6"/>
+<g transform="translate(340 114) scale(1)" fill="none" stroke="#F38020" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a5 5 0 1 1 1.2-9.9A6 6 0 0 1 20.5 12 3.5 3.5 0 0 1 17.5 19z"/></g>
+<text x="372" y="132" font-size="17" font-weight="700" fill="#F38020">Cloudflare</text>
+<path d="M240 335 L280 335 L280 443 L350 443" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M550 439 L660 439" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M240 635 L605 635 L605 473 L660 473" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M790 230 L790 370" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M790 520 L790 680" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<path d="M920 445 L1020 445" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M920 400 L970 400 L970 330 L1270 330" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M920 490 L970 490 L970 635 L1270 635" fill="none" stroke="#5f6368" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#head)"/>
+<g filter="url(#shadow)"><rect x="40" y="300" width="200" height="70" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(56 321) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>
+<text x="98" y="340.5" font-size="15" font-weight="650" fill="#1c1c1c">Browser</text>
+<g filter="url(#shadow)"><rect x="40" y="600" width="200" height="70" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(56 621) scale(1.1666666666666667)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></g>
+<text x="98" y="631" font-size="15" font-weight="650" fill="#1c1c1c">Operator</text>
+<text x="98" y="650" font-size="13" font-weight="400" fill="#5f6368">admin token</text>
+<g filter="url(#shadow)"><rect x="650" y="160" width="280" height="70" rx="12" fill="#fff" stroke="#F38020" stroke-width="1.3"/></g>
+<g transform="translate(666 181) scale(1.1666666666666667)" fill="none" stroke="#F38020" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
+<text x="708" y="200.5" font-size="15" font-weight="650" fill="#1c1c1c">Cron Trigger — every 5 min</text>
+<g filter="url(#shadow)"><rect x="350" y="400" width="200" height="90" rx="12" fill="#fff" stroke="#F38020" stroke-width="1.3"/></g>
+<g transform="translate(366 431) scale(1.1666666666666667)" fill="none" stroke="#F38020" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M8 17v-4M13 17V8M18 17v-7"/></g>
+<text x="408" y="441" font-size="15" font-weight="650" fill="#1c1c1c">React Dashboard</text>
+<text x="408" y="460" font-size="13" font-weight="400" fill="#5f6368">static assets</text>
+<g filter="url(#shadow)"><rect x="660" y="370" width="260" height="150" rx="12" fill="#fff7f0" stroke="#F38020" stroke-width="2"/></g>
+<g transform="translate(676 428) scale(1.4166666666666667)" fill="none" stroke="#F38020" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></g>
+<text x="724" y="443.5" font-size="22" font-weight="650" fill="#1c1c1c">Worker</text>
+<text x="724" y="464.5" font-size="15" font-weight="400" fill="#5f6368">API &amp; monitoring</text>
+<g filter="url(#shadow)"><rect x="1020" y="400" width="160" height="90" rx="12" fill="#f0ecfc" stroke="#6A4CE2" stroke-width="1.3"/></g>
+<g transform="translate(1036 431) scale(1.1666666666666667)" fill="none" stroke="#6A4CE2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z"/></g>
+<text x="1078" y="441" font-size="15" font-weight="650" fill="#1c1c1c">Workers AI</text>
+<text x="1078" y="460" font-size="13" font-weight="400" fill="#5f6368">GLM-4.7-flash</text>
+<g filter="url(#shadow)"><rect x="600" y="680" width="380" height="100" rx="12" fill="#e8f1fc" stroke="#257DE0" stroke-width="1.3"/></g>
+<g transform="translate(616 716) scale(1.1666666666666667)" fill="none" stroke="#257DE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g>
+<text x="658" y="726" font-size="15" font-weight="650" fill="#1c1c1c">Durable Object</text>
+<text x="658" y="745" font-size="13" font-weight="400" fill="#5f6368">NetworkOperationsAgent (SQLite state)</text>
+<g filter="url(#shadow)"><rect x="1270" y="270" width="300" height="120" rx="12" fill="#fff" stroke="#9aa0a6" stroke-width="1.3"/></g>
+<g transform="translate(1286 314) scale(1.3333333333333333)" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z"/></g>
+<text x="1332" y="307" font-size="15" font-weight="650" fill="#1c1c1c">Monitored websites</text>
+<text x="1332" y="326" font-size="13" font-weight="400" fill="#5f6368">example.com</text>
+<text x="1332" y="345" font-size="13" font-weight="400" fill="#5f6368">github.com</text>
+<text x="1332" y="364" font-size="13" font-weight="400" fill="#5f6368">cloudflare.com</text>
+<rect x="1494" y="282" width="64" height="22" rx="11" fill="#0AAC23"/>
+<text x="1526" y="297" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">✓ healthy</text>
+<g filter="url(#shadow)"><rect x="1270" y="600" width="300" height="70" rx="12" fill="#eef0fe" stroke="#5865F2" stroke-width="1.3"/></g>
+<g transform="translate(1286 621) scale(1.1666666666666667)" fill="none" stroke="#5865F2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l2-5.5A8.4 8.4 0 1 1 21 11.5z"/></g>
+<text x="1328" y="640.5" font-size="15" font-weight="650" fill="#1c1c1c">Discord channel</text>
+<rect x="257" y="379" width="46" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="280" y="393" text-anchor="middle" font-size="12.5" fill="#3c4043">GET /</text>
+<rect x="546" y="415" width="118" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="605" y="429" text-anchor="middle" font-size="11.5" fill="#3c4043">GET /api/dashboard</text>
+<rect x="329" y="625" width="256" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="457" y="639" text-anchor="middle" font-size="12.5" fill="#3c4043">POST /api/investigate, /ask (Bearer token)</text>
+<rect x="749" y="286" width="83" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="790.5" y="300" text-anchor="middle" font-size="12.5" fill="#3c4043">scheduled()</text>
+<rect x="690" y="590" width="201" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="790.5" y="604" text-anchor="middle" font-size="12.5" fill="#3c4043">checks, incidents, investigations</text>
+<rect x="924" y="421" width="92" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="970" y="435" text-anchor="middle" font-size="11.5" fill="#3c4043">explain findings</text>
+<rect x="1013" y="320" width="168" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1097" y="334" text-anchor="middle" font-size="12.5" fill="#3c4043">HTTP checks (5 s timeout)</text>
+<rect x="1004" y="625" width="192" height="20" rx="4" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1100" y="639" text-anchor="middle" font-size="12.5" fill="#3c4043">🔴 outage / 🟢 recovery alerts</text>
+</svg>
