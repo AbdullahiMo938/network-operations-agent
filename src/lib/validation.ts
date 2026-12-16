@@ -42,6 +42,7 @@ export const InvestigateSchema = z
 		question: question.optional(),
 	})
 	.strict();
+export const ResolveIncidentSchema = z.object({ url: z.string().trim().min(1).max(2048) }).strict();
 export const FollowUpSchema = z.object({ question }).strict();
 
 export class HttpError extends Error {

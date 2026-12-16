@@ -2,7 +2,7 @@ import type { CheckResult, CheckTransition, FailureReason, NotificationRecord } 
 import { outageMessage, recoveryMessage } from './discord';
 import type { Logger } from './logger';
 
-export const DEFAULT_MONITORED_URLS = ['https://example.com', 'https://google.com', 'https://cloudflare.com'];
+export const DEFAULT_MONITORED_URLS = ['https://example.com', 'https://github.com', 'https://cloudflare.com'];
 
 export type EndpointResult = Omit<CheckResult, 'url' | 'checkedAt'>;
 

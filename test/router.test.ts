@@ -68,7 +68,7 @@ describe('public read-only endpoints', () => {
 });
 
 describe('protected endpoints', () => {
-	it.each(['/api/check', '/api/investigate', '/api/monitoring/run', '/api/admin/test-discord', '/ask', '/agents/network-operations-agent/network-ops'])(
+	it.each(['/api/check', '/api/incidents/resolve', '/api/investigate', '/api/monitoring/run', '/api/admin/test-discord', '/ask', '/agents/network-operations-agent/network-ops'])(
 		'%s rejects requests without a token',
 		async (path) => {
 			const res = await setup().call(path, { method: 'POST', auth: false, json: {} });
@@ -158,6 +158,24 @@ describe('API error handling', () => {
 		expect((await t.call('/api/admin/test-discord', { method: 'POST' })).status).toBe(502);
 		const u = setup({ env: { DISCORD_WEBHOOK_URL: undefined } });
 		expect((await u.call('/api/admin/test-discord', { method: 'POST' })).status).toBe(503);
+	});
+});
+
+describe('manual incident resolution', () => {
+	it('resolves an active incident, matching the URL with or without a trailing slash', async () => {
+		const t = setup();
+		await t.store.processCheck(makeCheck('https://google.com', false, 5, { statusCode: 429 }));
+		const res = await t.call('/api/incidents/resolve', { method: 'POST', json: { url: 'https://google.com/' } });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ success: true, incident: { url: 'https://google.com', status: 'resolved' } });
+		expect(t.store.state().activeIncidents).toEqual([]);
+		expect(t.fetchImpl).not.toHaveBeenCalled(); // no Discord message for a manual resolution
+	});
+
+	it('returns 404 when there is no active incident, and requires the token', async () => {
+		const t = setup();
+		expect((await t.call('/api/incidents/resolve', { method: 'POST', json: { url: 'https://nope.com' } })).status).toBe(404);
+		expect((await t.call('/api/incidents/resolve', { method: 'POST', auth: false, json: { url: 'https://nope.com' } })).status).toBe(401);
 	});
 });
 

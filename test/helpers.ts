@@ -1,6 +1,6 @@
 import type { AgentState, CheckResult, Investigation, NotificationRecord } from '../src/types';
 import type { AgentStore } from '../src/router';
-import { INITIAL_STATE, applyNotification, normaliseState, processCheck, upsertInvestigation } from '../src/lib/state';
+import { INITIAL_STATE, applyNotification, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
 import { createLogger } from '../src/lib/logger';
 
 /** In-memory stand-in for the NetworkOperationsAgent Durable Object, using the same pure reducers. */
@@ -15,6 +15,11 @@ export function createMemoryStore(initial: Partial<AgentState> = {}) {
 			const r = processCheck(state, check);
 			state = r.state;
 			return { transition: r.transition, incident: r.incident };
+		},
+		async resolveIncident(url: string) {
+			const r = resolveIncident(state, url, new Date().toISOString());
+			state = r.state;
+			return r.incident;
 		},
 		async recordNotification(n: NotificationRecord) {
 			state = applyNotification(state, n);

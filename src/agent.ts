@@ -1,6 +1,6 @@
 import { Agent, callable } from 'agents';
-import type { AgentState, CheckResult, CheckTransition, Investigation, NotificationRecord } from './types';
-import { INITIAL_STATE, applyNotification, normaliseState, processCheck, upsertInvestigation } from './lib/state';
+import type { AgentState, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
+import { INITIAL_STATE, applyNotification, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
 
 /**
  * Persistent monitoring state (one Durable Object instance named "network-ops").
@@ -29,6 +29,13 @@ export class NetworkOperationsAgent extends Agent<Env, AgentState> {
 		const { state, transition, incident } = processCheck(this.current(), check);
 		this.setState(state);
 		return { transition, incident };
+	}
+
+	/** Operator-initiated resolution, e.g. for a site that is no longer monitored. */
+	async resolveIncident(url: string): Promise<Incident | null> {
+		const { state, incident } = resolveIncident(this.current(), url, new Date().toISOString());
+		if (incident) this.setState(state);
+		return incident;
 	}
 
 	async recordNotification(notification: NotificationRecord): Promise<void> {

@@ -25,7 +25,7 @@
 	// Non-secret configuration. Secrets (DISCORD_WEBHOOK_URL, ADMIN_API_TOKEN) are set with
 	// `wrangler secret put` in production and in .dev.vars locally — never in this file.
 	"vars": {
-		"MONITORED_URLS": "https://example.com,https://google.com,https://cloudflare.com"
+		"MONITORED_URLS": "https://example.com,https://github.com,https://cloudflare.com"
 	},
 
 	"migrations": [

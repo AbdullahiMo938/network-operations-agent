@@ -1,7 +1,7 @@
 // HTTP API for the Worker. Has no dependency on `cloudflare:workers` or the Agents SDK,
 // so the whole API (auth, validation, error handling) is covered by plain Vitest unit tests.
 
-import type { AgentState, CheckResult, CheckTransition, Investigation, NotificationRecord } from './types';
+import type { AgentState, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
 import { chat, followUpMessages, investigationMessages, type AiRunner } from './lib/ai';
 import { requireAdmin } from './lib/auth';
 import { buildDashboard } from './lib/dashboard';
@@ -30,6 +30,7 @@ import {
 	HttpError,
 	InvestigateSchema,
 	InvestigationIdSchema,
+	ResolveIncidentSchema,
 	normaliseTargetUrl,
 	parseJsonBody,
 } from './lib/validation';
@@ -45,6 +46,7 @@ export type AppEnv = {
 export type AgentStore = {
 	getState(): Promise<AgentState>;
 	processCheck(check: CheckResult): Promise<CheckTransition>;
+	resolveIncident(url: string): Promise<Incident | null>;
 	recordNotification(notification: NotificationRecord): Promise<void>;
 	saveInvestigation(investigation: Investigation): Promise<void>;
 	getInvestigation(id: string): Promise<Investigation | null>;
@@ -90,6 +92,14 @@ export function extractUrl(message: string): string | null {
 		return normaliseTargetUrl(match[0]);
 	} catch {
 		return null;
+	}
+}
+
+function safeNormalise(url: string): string {
+	try {
+		return new URL(url).toString();
+	} catch {
+		return url;
 	}
 }
 
@@ -212,6 +222,18 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 			const result: CheckResult = { url: body.url, checkedAt: new Date(now()).toISOString(), ...(await check(body.url)) };
 			const transition = await store.processCheck(result);
 			return json({ success: true, result, ...transition }, 200, requestId);
+		}
+
+		if (pathname === '/api/incidents/resolve') {
+			if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+			const { url: requested } = await parseJsonBody(request, ResolveIncidentSchema);
+			// Match the stored URL exactly, or after normalisation ("https://x.com" vs "https://x.com/").
+			const same = (a: string, b: string) => a === b || safeNormalise(a) === safeNormalise(b);
+			const active = (await store.getState()).activeIncidents.find((u) => same(u, requested));
+			if (!active) throw new HttpError(404, 'No active incident for that URL');
+			const incident = await store.resolveIncident(active);
+			log.info('incident.manually_resolved', { url: active });
+			return json({ success: true, incident }, 200, requestId);
 		}
 
 		if (pathname === '/api/monitoring/run') {
