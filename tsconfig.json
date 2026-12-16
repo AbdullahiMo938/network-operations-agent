@@ -39,5 +39,6 @@
 			"./worker-configuration.d.ts",
 			"node"
 		]
-	}
+	},
+	"exclude": ["dashboard", "dist", "node_modules"]
 }

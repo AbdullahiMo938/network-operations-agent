@@ -1,0 +1,49 @@
+import type { AgentState, CheckResult, Investigation, NotificationRecord } from '../src/types';
+import type { AgentStore } from '../src/router';
+import { INITIAL_STATE, applyNotification, normaliseState, processCheck, upsertInvestigation } from '../src/lib/state';
+import { createLogger } from '../src/lib/logger';
+
+/** In-memory stand-in for the NetworkOperationsAgent Durable Object, using the same pure reducers. */
+export function createMemoryStore(initial: Partial<AgentState> = {}) {
+	let state = normaliseState({ ...INITIAL_STATE, ...initial });
+	const store: AgentStore & { state: () => AgentState } = {
+		state: () => state,
+		async getState() {
+			return state;
+		},
+		async processCheck(check: CheckResult) {
+			const r = processCheck(state, check);
+			state = r.state;
+			return { transition: r.transition, incident: r.incident };
+		},
+		async recordNotification(n: NotificationRecord) {
+			state = applyNotification(state, n);
+		},
+		async saveInvestigation(inv: Investigation) {
+			state = upsertInvestigation(state, inv);
+		},
+		async getInvestigation(id: string) {
+			return state.investigations?.find((i) => i.id === id) ?? null;
+		},
+	};
+	return store;
+}
+
+/** Logger that records entries instead of printing them. */
+export function createTestLogger() {
+	const lines: Record<string, unknown>[] = [];
+	const log = createLogger({}, (line) => lines.push(JSON.parse(line)));
+	return { log, lines };
+}
+
+export function makeCheck(url: string, online: boolean, minutesAgo: number, extra: Partial<CheckResult> = {}, now = Date.now()): CheckResult {
+	return {
+		url,
+		online,
+		statusCode: online ? 200 : 503,
+		responseTime: 150,
+		checkedAt: new Date(now - minutesAgo * 60_000).toISOString(),
+		...(online ? {} : { failureReason: 'http_error' as const }),
+		...extra,
+	};
+}
