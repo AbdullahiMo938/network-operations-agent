@@ -1,0 +1,66 @@
+# Network Operations Agent — Docker Compose
+#
+#   docker compose up --build              run the Worker + dashboard at http://localhost:8787
+#   docker compose watch                   same, syncing src/ and dashboard/ changes into the container
+#   docker compose run --rm test           type-check and run the unit tests
+#   docker compose run --rm deploy         deploy to Cloudflare (needs .env with an API token)
+#
+# Before the first run: copy .dev.vars.example to .dev.vars, and .env.example to .env.
+
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    image: network-operations-agent:dev
+    ports:
+      - "8787:8787"
+    # Optional CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID: enable Workers AI (remote). Without them AI is disabled.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # Worker secrets for local dev, mounted read-only at runtime (never part of the image).
+      - ./.dev.vars:/app/.dev.vars:ro
+      # Local Durable Object state survives container restarts.
+      - wrangler-state:/app/.wrangler
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync+restart
+          path: ./dashboard
+          target: /app/dashboard
+        - action: rebuild
+          path: package-lock.json
+        - action: sync+restart
+          path: ./wrangler.jsonc
+          target: /app/wrangler.jsonc
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    restart: unless-stopped
+
+  test:
+    build:
+      context: .
+      target: test
+    image: network-operations-agent:test
+    profiles: ["test"]
+
+  deploy:
+    build:
+      context: .
+      target: deploy
+    image: network-operations-agent:deploy
+    profiles: ["deploy"]
+    env_file:
+      - path: .env
+        required: true
+
+volumes:
+  wrangler-state:

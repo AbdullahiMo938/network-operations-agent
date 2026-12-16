@@ -91,6 +91,7 @@ src/
     └── logger.ts         Structured JSON logging with redaction
 dashboard/                React + Vite dashboard (built to dist/dashboard)
 test/                     Vitest unit tests
+Dockerfile, compose.yaml  Container toolchain: test, dev and deploy targets
 ```
 
 All logic in `src/lib` and `src/router.ts` is plain TypeScript with injected dependencies. It has no `cloudflare:` imports, so it is unit-tested in Node without a Workers runtime.
@@ -184,6 +185,62 @@ npm run typecheck
 
 The suite covers incident creation and recovery, duplicate alert prevention, Discord failures, per-site failure isolation, check retries, timeout and connection-error classification, auth, request validation, API error handling, the AI fallback, investigations and follow-ups, anomaly and failure detection, dashboard aggregation and log redaction.
 
+### Run with Docker
+
+The Docker setup gives you a reproducible toolchain: the same Node version and dependencies on every machine and in CI, with nothing to install except Docker. Production still runs on Cloudflare's Workers runtime, not in a container. The image is for developing, testing and deploying.
+
+The [Dockerfile](Dockerfile) has three targets built on one cached dependency layer:
+
+| Target | What it does |
+|---|---|
+| `test` | Type-checks, runs the unit tests and builds the dashboard. **The build fails if any test fails**, so `docker build --target test .` works as a CI gate. |
+| `dev` | Runs `wrangler dev` on port 8787 (Worker, API and dashboard), with local Durable Object state kept in a named volume. |
+| `deploy` | Runs `wrangler deploy` using an API token instead of a browser login. |
+
+The containers run as the non-root `node` user. Secrets are never copied into the image (see [.dockerignore](.dockerignore)): `.dev.vars` is mounted read-only at runtime, and Cloudflare credentials come from `.env`.
+
+One-time setup:
+
+```powershell
+Copy-Item .dev.vars.example .dev.vars; Copy-Item .env.example .env
+```
+
+Then fill in both files. `.env` holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, because the container can't use the browser login from `npx wrangler login`. Create the token from the **Edit Cloudflare Workers** template, plus **Workers AI: Read**.
+
+- **`deploy`** needs the token.
+- **`dev`** works without it. Workers AI only runs remotely, so without a token the container starts with remote bindings disabled, and investigations use the plain-text summary instead of an AI-written one. Everything else works: monitoring, incidents, Discord alerts and the dashboard.
+- **`test`** never needs it.
+
+Run the tests:
+
+```powershell
+docker compose run --rm test
+```
+
+Start the Worker and dashboard at <http://localhost:8787>:
+
+```powershell
+docker compose up --build
+```
+
+Or with live sync: edits to `src/`, `dashboard/` and `wrangler.jsonc` are copied into the running container:
+
+```powershell
+docker compose watch
+```
+
+Trigger the cron job locally:
+
+```powershell
+Invoke-RestMethod http://localhost:8787/cdn-cgi/handler/scheduled
+```
+
+Deploy from the container:
+
+```powershell
+docker compose run --rm deploy
+```
+
 ## Deployment
 
 1. Log in to Cloudflare:
@@ -239,6 +296,7 @@ The suite covers incident creation and recovery, duplicate alert prevention, Dis
 | React + Vite | Dashboard |
 | Zod | Request validation |
 | Vitest | Unit tests |
+| Docker + Compose | Reproducible dev, test and deploy environment |
 | Discord webhooks | Alerts |
 
 ## Design notes
