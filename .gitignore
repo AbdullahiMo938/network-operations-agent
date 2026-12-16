@@ -172,3 +172,6 @@ dist
 !.env.example
 .dev.vars
 .dev.vars.*
+# Dashboard build output
+dist/
+!.dev.vars.example
