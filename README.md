@@ -4,6 +4,13 @@ An AI-powered network monitoring and operations agent built on **Cloudflare Work
 
 It checks a set of websites every five minutes, opens and resolves incidents automatically, sends Discord alerts, shows everything on a live dashboard, and uses AI to investigate outages: unusual response times, repeated failures, likely causes and troubleshooting steps, with follow-up questions.
 
+## Live demo
+
+- **Dashboard:** <https://network-operations-agent.abdullahimo.workers.dev>
+- **Public API:** [`/api/health`](https://network-operations-agent.abdullahimo.workers.dev/api/health) · [`/api/dashboard`](https://network-operations-agent.abdullahimo.workers.dev/api/dashboard) · [`/api/incidents`](https://network-operations-agent.abdullahimo.workers.dev/api/incidents) · [`/api/investigations`](https://network-operations-agent.abdullahimo.workers.dev/api/investigations)
+
+The dashboard and read-only API are public. Running AI investigations and the other admin actions needs the admin token.
+
 ![Monitoring dashboard](docs/images/dashboard.png)
 
 ## Features
@@ -162,7 +169,7 @@ Example (PowerShell):
 
 ```powershell
 $h = @{ Authorization = "Bearer $env:ADMIN_API_TOKEN" }
-Invoke-RestMethod -Method Post -Uri https://<your-worker>.workers.dev/ask -Headers $h -ContentType 'application/json' -Body '{"message":"Why did example.com go down?"}'
+Invoke-RestMethod -Method Post -Uri https://network-operations-agent.abdullahimo.workers.dev/ask -Headers $h -ContentType 'application/json' -Body '{"message":"Why did example.com go down?"}'
 ```
 
 Example questions for `/ask`:
