@@ -1,7 +1,7 @@
 import { Agent, callable } from 'agents';
 import type { AgentState, ChatTurn, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
 import { EMPTY_VISITORS, appendVisitorTurns, clearVisitorSession, takeQuota, visitorHistory, type QuotaDecision } from './lib/visitors';
-import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
+import { INITIAL_STATE, appendChat, applyCheck, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
 
 /**
  * Persistent monitoring state (the Durable Object instance named "network-ops").
@@ -31,6 +31,11 @@ export class NetworkOperationsAgent extends Agent<Env, AgentState> {
 		const { state, transition, incident } = processCheck(this.current(), check);
 		this.setState(state);
 		return { transition, incident };
+	}
+
+	/** On-demand checks: recorded, but incidents are left to the monitoring cycle. */
+	async recordCheck(check: CheckResult): Promise<void> {
+		this.setState(applyCheck(this.current(), check));
 	}
 
 	/** Operator-initiated resolution, e.g. for a site that is no longer monitored. */

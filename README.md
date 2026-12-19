@@ -72,7 +72,7 @@ A deterministic analysis engine runs first. Workers AI then explains its finding
 - Structured JSON logs with request IDs, with secrets redacted automatically (Workers Logs indexes the fields).
 - Errors return consistent JSON. Internal details are logged, never sent to clients.
 - Security headers on the dashboard (CSP, `X-Frame-Options`, `nosniff`) and `no-store` on API responses.
-- 127 automated unit tests.
+- 133 automated unit tests.
 
 ## Architecture
 
@@ -128,7 +128,7 @@ All logic in `src/lib` and `src/router.ts` is plain TypeScript with injected dep
 | POST | `/ask` | 🔒 / 💬 | Natural-language question, remembered in the chat history. Body: `{ "message": string, "investigationId"?: string }` |
 | GET | `/api/chat` | 🔒 / 💬 | Stored chat history |
 | DELETE | `/api/chat` | 🔒 / 💬 | Clear the chat history |
-| POST | `/api/check` | 🔒 | Live check of one URL. Body: `{ "url": string }` |
+| POST | `/api/check` | 🔒 | Live check of one URL. The result is recorded, but incidents and alerts are left to the monitoring cycle. Body: `{ "url": string }` |
 | POST | `/api/incidents/resolve` | 🔒 | Manually resolve an active incident (e.g. a site removed from monitoring). Body: `{ "url": string }` |
 | POST | `/api/monitoring/run` | 🔒 | Run a monitoring cycle now (same as the cron job) |
 | POST | `/api/admin/test-discord` | 🔒 | Send a Discord test message |

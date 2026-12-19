@@ -47,7 +47,10 @@ export type AppEnv = {
 /** The Durable Object's RPC surface used by the API. */
 export type AgentStore = {
 	getState(): Promise<AgentState>;
+	/** Record a check and open or resolve incidents. Only for the monitoring cycle, which also sends the alerts. */
 	processCheck(check: CheckResult): Promise<CheckTransition>;
+	/** Record a check without touching incidents. */
+	recordCheck(check: CheckResult): Promise<void>;
 	resolveIncident(url: string): Promise<Incident | null>;
 	recordNotification(notification: NotificationRecord): Promise<void>;
 	saveInvestigation(investigation: Investigation): Promise<void>;
@@ -144,6 +147,16 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 	const check = deps.check ?? ((u: string) => checkEndpoint(u, { fetchImpl: deps.fetchImpl }));
 	const ai = env.AI as AiRunner | undefined;
 	const monitored = () => parseMonitoredUrls(env.MONITORED_URLS, log);
+
+	/**
+	 * On-demand check. It never opens or resolves incidents: the monitoring cycle does that, with its
+	 * retry and Discord alert. Monitored sites are recorded under their configured URL.
+	 */
+	const runCheck = async (target: string): Promise<CheckResult> => ({
+		url: monitored().find((u) => safeNormalise(u) === target) ?? target,
+		checkedAt: new Date(now()).toISOString(),
+		...(await check(target)),
+	});
 
 	const createInvestigation = async (store: AgentStore, question: string, target: string | null, history: ChatTurn[] = []): Promise<Investigation> => {
 		const state = await store.getState();
@@ -262,9 +275,9 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 		if (pathname === '/api/check') {
 			if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
 			const body = await parseJsonBody(request, CheckSchema);
-			const result: CheckResult = { url: body.url, checkedAt: new Date(now()).toISOString(), ...(await check(body.url)) };
-			const transition = await store.processCheck(result);
-			return json({ success: true, result, ...transition }, 200, requestId);
+			const result = await runCheck(body.url);
+			await store.recordCheck(result);
+			return json({ success: true, result }, 200, requestId);
 		}
 
 		if (pathname === '/api/incidents/resolve') {
@@ -401,8 +414,8 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 				};
 			} else if (intent === 'check_endpoint' && target) {
 				tool = 'check_endpoint';
-				const checkResult: CheckResult = { url: target, checkedAt: new Date(now()).toISOString(), ...(await check(target)) };
-				if (!visitor) await store.processCheck(checkResult);
+				const checkResult = await runCheck(safeNormalise(target));
+				if (!visitor) await store.recordCheck(checkResult);
 				result = checkResult;
 			}
 

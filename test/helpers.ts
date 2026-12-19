@@ -1,7 +1,7 @@
 import type { AgentState, ChatTurn, CheckResult, Investigation, NotificationRecord } from '../src/types';
 import type { AgentStore, VisitorStore } from '../src/router';
 import { EMPTY_VISITORS, appendVisitorTurns, clearVisitorSession, takeQuota, visitorHistory } from '../src/lib/visitors';
-import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
+import { INITIAL_STATE, appendChat, applyCheck, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
 import { createLogger } from '../src/lib/logger';
 
 /** In-memory stand-in for the NetworkOperationsAgent Durable Object, using the same pure reducers. */
@@ -16,6 +16,9 @@ export function createMemoryStore(initial: Partial<AgentState> = {}) {
 			const r = processCheck(state, check);
 			state = r.state;
 			return { transition: r.transition, incident: r.incident };
+		},
+		async recordCheck(check: CheckResult) {
+			state = applyCheck(state, check);
 		},
 		async resolveIncident(url: string) {
 			const r = resolveIncident(state, url, new Date().toISOString());

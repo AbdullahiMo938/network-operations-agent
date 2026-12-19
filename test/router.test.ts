@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { detectIntent, extractUrl, handleRequest, type AppEnv } from '../src/router';
+import { runMonitoringCycle } from '../src/lib/monitoring';
 import { MAX_BODY_BYTES } from '../src/lib/validation';
 import { LIMITS } from '../src/lib/state';
 import { VISITOR_LIMITS, ipGroup } from '../src/lib/visitors';
@@ -232,6 +233,46 @@ describe('investigations and follow-ups', () => {
 		const res = await t.call('/ask', { method: 'POST', json: { message: 'Is cloudflare.com online?' } });
 		expect(await res.json()).toMatchObject({ intent: 'check_endpoint', tool: 'check_endpoint' });
 		expect(t.store.state().recentChecks[0].url).toBe('https://cloudflare.com/');
+	});
+});
+
+describe('on-demand checks and alerts', () => {
+	const DOWN = { online: false, statusCode: 503, responseTime: 10 };
+	const UP = { online: true, statusCode: 200, responseTime: 10 };
+
+	// "https://a.com" is normalised to "https://a.com/" by the API; "https://a.com/status" is unchanged.
+	describe.each(['https://a.com', 'https://a.com/status'])('monitored as %s', (site) => {
+		it.each([
+			['/ask', { message: `Is ${site} online?` }],
+			['/api/check', { url: site }],
+		])('%s while a site is down leaves exactly one incident, one outage and one recovery alert', async (path, json) => {
+			const t = setup({ env: { MONITORED_URLS: site } });
+			const alerts: string[] = [];
+			const cron = (result: typeof UP) =>
+				runMonitoringCycle([site], { store: t.store, check: async () => result, notify: async (m) => void alerts.push(m), log: createTestLogger().log, retryDelayMs: 0 });
+
+			t.check.mockResolvedValue(DOWN);
+			expect((await t.call(path, { method: 'POST', json })).status).toBe(200);
+			await cron(DOWN);
+			expect({ active: t.store.state().activeIncidents, alerts: alerts.length }).toEqual({ active: [site], alerts: 1 });
+			await cron(UP);
+			expect({ active: t.store.state().activeIncidents, alerts: alerts.length }).toEqual({ active: [], alerts: 2 });
+		});
+	});
+
+	it('does not hide a recovery alert when the site is checked after it comes back', async () => {
+		const t = setup();
+		await t.store.processCheck(makeCheck('https://a.com', false, 5));
+		await t.call('/api/check', { method: 'POST', json: { url: 'a.com' } });
+		expect(t.store.state().activeIncidents).toEqual(['https://a.com']); // left for the monitoring cycle to resolve and announce
+	});
+
+	it('never opens an incident for a site that is not monitored', async () => {
+		const t = setup();
+		t.check.mockResolvedValue(DOWN);
+		await t.call('/ask', { method: 'POST', json: { message: 'Is elsewhere.com online?' } });
+		expect(t.store.state().activeIncidents).toEqual([]);
+		expect(t.store.state().recentChecks).toHaveLength(1);
 	});
 });
 
