@@ -2,13 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { detectIntent, extractUrl, handleRequest, type AppEnv } from '../src/router';
 import { MAX_BODY_BYTES } from '../src/lib/validation';
 import { LIMITS } from '../src/lib/state';
-import { createMemoryStore, createTestLogger, makeCheck } from './helpers';
+import { VISITOR_LIMITS, ipGroup } from '../src/lib/visitors';
+import { createVisitorStore, createMemoryStore, createTestLogger, makeCheck } from './helpers';
 
 const TOKEN = 'test-admin-token-0123456789abcdef';
 const WEBHOOK = 'https://discord.com/api/webhooks/1/abc';
 
 function setup(opts: { ai?: (input: unknown) => Promise<unknown>; env?: Partial<AppEnv> } = {}) {
 	const store = createMemoryStore();
+	const clock = { now: Date.UTC(2026, 11, 19, 12) };
+	const visitors = createVisitorStore(() => clock.now);
 	const { log, lines } = createTestLogger();
 	const aiRun = vi.fn(async (_model: string, input: unknown) =>
 		opts.ai ? opts.ai(input) : { choices: [{ message: { content: 'AI says: all good.' } }] },
@@ -28,12 +31,14 @@ function setup(opts: { ai?: (input: unknown) => Promise<unknown>; env?: Partial<
 		if (init.json !== undefined) headers.set('content-type', 'application/json');
 		return handleRequest(new Request(`https://noa.test${path}`, { ...init, headers, body: init.json !== undefined ? JSON.stringify(init.json) : init.body }), env, {
 			getStore: () => store,
+			getVisitorStore: () => visitors,
+			now: () => clock.now,
 			check,
 			fetchImpl: fetchImpl as unknown as typeof fetch,
 			log,
 		});
 	};
-	return { store, env, aiRun, check, fetchImpl, call, lines };
+	return { store, visitors, clock, env, aiRun, check, fetchImpl, call, lines };
 }
 
 describe('public read-only endpoints', () => {
@@ -285,6 +290,93 @@ describe('chat memory', () => {
 		expect((await t.call('/api/chat')).status).toBe(401);
 		expect((await t.call('/api/chat', { method: 'DELETE', auth: false })).status).toBe(401);
 		expect(await (await t.call('/api/dashboard')).text()).not.toContain('private-question');
+	});
+});
+
+describe('public visitor chat', () => {
+	const ALICE = '3f0c1c1e-6f0a-4c5e-9a54-0a3f1f0c9b11';
+	const BOB = '9b2d7a44-1c1f-4f0e-8c22-5d7e6a1b2c33';
+	type T = ReturnType<typeof setup>;
+	const visit = (t: T, path: string, session: string, init: { method?: string; json?: unknown } = {}, ip = '203.0.113.1') =>
+		t.call(path, { ...init, auth: false, headers: { 'x-chat-session': session, 'cf-connecting-ip': ip } });
+	const ask = (t: T, message: string, session = ALICE, ip?: string) => visit(t, '/ask', session, { method: 'POST', json: { message } }, ip);
+	const history = async (t: T, session: string) => ((await (await visit(t, '/api/chat', session)).json()) as { messages: { content: string }[] }).messages;
+
+	it('works without a token and keeps each browser history private', async () => {
+		const t = setup();
+		expect((await ask(t, 'Hello from Alice')).status).toBe(200);
+		expect((await history(t, ALICE)).map((m) => m.content)).toEqual(['Hello from Alice', 'AI says: all good.']);
+		expect(await history(t, BOB)).toEqual([]);
+		expect(t.store.state().chat).toEqual([]); // the admin conversation is separate
+		await visit(t, '/api/chat', ALICE, { method: 'DELETE' });
+		expect(await history(t, ALICE)).toEqual([]);
+	});
+
+	it('never changes monitoring state, even when a site is down', async () => {
+		const t = setup();
+		const before = structuredClone(t.store.state());
+		t.check.mockResolvedValue({ online: false, statusCode: 503, responseTime: 10 });
+		expect(await (await ask(t, 'Is a.com online?')).json()).toMatchObject({ tool: 'check_endpoint', result: { online: false } });
+		expect(await (await ask(t, 'Why did b.com go down?')).json()).toMatchObject({ tool: 'investigate', answer: 'AI says: all good.' });
+		expect(t.store.state()).toEqual(before);
+	});
+
+	it.each(['Is evil.com online?', 'Why is evil.com down?'])('only covers monitored sites: %s', async (message) => {
+		const t = setup();
+		const body = (await (await ask(t, message)).json()) as { answer: string };
+		expect(body.answer).toContain('a.com, b.com');
+		expect(t.check).not.toHaveBeenCalled();
+		expect(t.aiRun).not.toHaveBeenCalled();
+	});
+
+	it('limits messages per minute and per day for each IP, even across sessions', async () => {
+		const t = setup();
+		for (let i = 0; i < VISITOR_LIMITS.perVisitorPerMinute; i++) expect((await ask(t, 'Hello')).status).toBe(200);
+		expect((await ask(t, 'Hello', BOB)).status).toBe(429);
+		expect((await ask(t, 'Hello', BOB, '203.0.113.2')).status).toBe(200);
+		for (let i = VISITOR_LIMITS.perVisitorPerMinute; i < VISITOR_LIMITS.perVisitorPerDay; i++) {
+			t.clock.now += 60_000;
+			expect((await ask(t, 'Hello')).status).toBe(200);
+		}
+		t.clock.now += 60_000;
+		expect((await ask(t, 'Hello')).status).toBe(429);
+		t.clock.now += 24 * 60 * 60_000;
+		expect((await ask(t, 'Hello')).status).toBe(200);
+	});
+
+	it('caps the total per day across all visitors without calling the model', async () => {
+		const t = setup();
+		for (let i = 0; i < VISITOR_LIMITS.perDay; i++) await ask(t, 'Hello', ALICE, `198.51.100.${i}`);
+		expect(t.aiRun).toHaveBeenCalledTimes(VISITOR_LIMITS.perDay);
+		expect((await ask(t, 'Hello', BOB, '192.0.2.1')).status).toBe(429);
+		expect(t.aiRun).toHaveBeenCalledTimes(VISITOR_LIMITS.perDay);
+	});
+
+	it('expires old conversations and never stores the raw IP', async () => {
+		const t = setup();
+		await ask(t, 'Hello');
+		expect(JSON.stringify(t.visitors.state())).not.toContain('203.0.113.1');
+		t.clock.now += VISITOR_LIMITS.retentionMs;
+		expect(await history(t, ALICE)).toEqual([]);
+		await ask(t, 'Hello', BOB);
+		expect(Object.keys(t.visitors.state().sessions)).toEqual([BOB]);
+	});
+
+	it('does not unlock anything else', async () => {
+		const t = setup();
+		for (const path of ['/api/check', '/api/investigate', '/api/incidents/resolve', '/api/monitoring/run', '/api/admin/test-discord']) {
+			expect((await visit(t, path, ALICE, { method: 'POST', json: {} })).status).toBe(401);
+		}
+		expect((await visit(t, '/ask', ALICE, { method: 'POST', json: { message: 'next?', investigationId: 'inv-abcdef123' } })).status).toBe(401);
+		expect((await visit(t, '/api/chat', 'not-a-uuid')).status).toBe(400);
+		// A wrong token is rejected, not downgraded to a visitor
+		expect((await t.call('/api/chat', { headers: { authorization: 'Bearer nope', 'x-chat-session': ALICE } })).status).toBe(401);
+	});
+
+	it('groups IPv6 addresses by /64', () => {
+		expect(ipGroup('2001:db8:1:2:aaaa::1')).toBe(ipGroup('2001:0db8:0001:0002:ffff:1:2:3'));
+		expect(ipGroup('2001:db8::1')).toBe('2001:db8:0:0');
+		expect(ipGroup('203.0.113.1')).toBe('203.0.113.1');
 	});
 });
 

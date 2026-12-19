@@ -34,6 +34,8 @@ const question = z.string().trim().min(1, 'Question must not be empty').max(1000
 
 export const InvestigationIdSchema = z.string().regex(/^inv-[a-z0-9-]{6,64}$/i, 'Invalid investigation id');
 
+export const VisitorSessionSchema = z.uuid('Invalid chat session');
+
 export const AskSchema = z.object({ message: question, investigationId: InvestigationIdSchema.optional() }).strict();
 export const CheckSchema = z.object({ url: targetUrl }).strict();
 export const InvestigateSchema = z

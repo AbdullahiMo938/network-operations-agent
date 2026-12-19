@@ -9,6 +9,18 @@ export const tokenStore = {
 	set: (token: string) => (token ? sessionStorage.setItem(TOKEN_KEY, token) : sessionStorage.removeItem(TOKEN_KEY)),
 };
 
+const SESSION_KEY = 'noa-chat-session';
+
+/** Random id for this browser's private demo chat. Created with the first message. */
+const chatSession = {
+	get: () => localStorage.getItem(SESSION_KEY),
+	getOrCreate: () => {
+		const id = chatSession.get() ?? crypto.randomUUID();
+		localStorage.setItem(SESSION_KEY, id);
+		return id;
+	},
+};
+
 export class ApiError extends Error {
 	constructor(
 		public status: number,
@@ -33,6 +45,12 @@ async function request<T>(path: string, init: RequestInit = {}, auth = false): P
 	return body as T;
 }
 
+/** The chat uses the admin token when there is one, and this browser's demo session otherwise. */
+function chatRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+	if (tokenStore.get()) return request<T>(path, init, true);
+	return request<T>(path, { ...init, headers: { 'X-Chat-Session': chatSession.getOrCreate() } });
+}
+
 export const api = {
 	dashboard: () => request<DashboardData>('/api/dashboard'),
 	investigation: (id: string) => request<Investigation>(`/api/investigations/${encodeURIComponent(id)}`),
@@ -44,8 +62,8 @@ export const api = {
 			{ method: 'POST', body: JSON.stringify({ question }) },
 			true,
 		),
-	ask: (message: string) => request<{ answer: string }>('/ask', { method: 'POST', body: JSON.stringify({ message }) }, true),
-	chatHistory: () => request<{ messages: ChatTurn[] }>('/api/chat', {}, true),
-	clearChat: () => request<{ success: boolean }>('/api/chat', { method: 'DELETE' }, true),
+	ask: (message: string) => chatRequest<{ answer: string }>('/ask', { method: 'POST', body: JSON.stringify({ message }) }),
+	chatHistory: async () => (tokenStore.get() || chatSession.get() ? chatRequest<{ messages: ChatTurn[] }>('/api/chat') : { messages: [] }),
+	clearChat: () => chatRequest<{ success: boolean }>('/api/chat', { method: 'DELETE' }),
 	runMonitoring: () => request<{ summary: unknown }>('/api/monitoring/run', { method: 'POST' }, true),
 };

@@ -1,5 +1,6 @@
 import type { AgentState, ChatTurn, CheckResult, Investigation, NotificationRecord } from '../src/types';
-import type { AgentStore } from '../src/router';
+import type { AgentStore, VisitorStore } from '../src/router';
+import { EMPTY_VISITORS, appendVisitorTurns, clearVisitorSession, takeQuota, visitorHistory } from '../src/lib/visitors';
 import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
 import { createLogger } from '../src/lib/logger';
 
@@ -38,6 +39,29 @@ export function createMemoryStore(initial: Partial<AgentState> = {}) {
 		},
 		async clearChat() {
 			state = clearChat(state);
+		},
+	};
+	return store;
+}
+
+/** In-memory stand-in for the "public-chat" instance. */
+export function createVisitorStore(now: () => number) {
+	let state = EMPTY_VISITORS;
+	const store: VisitorStore & { state: () => typeof state } = {
+		state: () => state,
+		async takeVisitorQuota(visitor) {
+			const r = takeQuota(state, visitor, now());
+			state = r.state;
+			return r.decision;
+		},
+		async getVisitorChat(session) {
+			return visitorHistory(state, session, now());
+		},
+		async appendVisitorChat(session, turns) {
+			state = appendVisitorTurns(state, session, turns, now());
+		},
+		async clearVisitorChat(session) {
+			state = clearVisitorSession(state, session);
 		},
 	};
 	return store;

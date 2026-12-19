@@ -31,9 +31,11 @@ import {
 	InvestigateSchema,
 	InvestigationIdSchema,
 	ResolveIncidentSchema,
+	VisitorSessionSchema,
 	normaliseTargetUrl,
 	parseJsonBody,
 } from './lib/validation';
+import { VISITOR_LIMITS, visitorKey, type QuotaDecision } from './lib/visitors';
 
 export type AppEnv = {
 	AI?: unknown;
@@ -55,8 +57,20 @@ export type AgentStore = {
 	clearChat(): Promise<void>;
 };
 
+/** Storage for the public chat, kept apart from the monitoring state. */
+export type VisitorStore = {
+	takeVisitorQuota(visitor: string): Promise<QuotaDecision>;
+	getVisitorChat(session: string): Promise<ChatTurn[]>;
+	appendVisitorChat(session: string, turns: ChatTurn[]): Promise<void>;
+	clearVisitorChat(session: string): Promise<void>;
+};
+
+/** Identifies a visitor's private chat. Random and unguessable, so it also acts as the key to it. */
+export const CHAT_SESSION_HEADER = 'x-chat-session';
+
 export type RouterDeps = {
 	getStore(env: AppEnv): AgentStore;
+	getVisitorStore(env: AppEnv): VisitorStore;
 	routeAgent?: (request: Request, env: AppEnv) => Promise<Response | null>;
 	check?: (url: string) => Promise<EndpointResult>;
 	fetchImpl?: typeof fetch;
@@ -209,6 +223,14 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 			return json(investigation, 200, requestId);
 		}
 
+		// ---------- public chat: read-only and rate limited ----------
+		const chatSession = request.headers.get(CHAT_SESSION_HEADER);
+		if (chatSession !== null && !request.headers.has('authorization') && (pathname === '/ask' || pathname === '/api/chat')) {
+			const session = VisitorSessionSchema.safeParse(chatSession);
+			if (!session.success) throw new HttpError(400, 'Invalid chat session');
+			return handleVisitorChat(session.data);
+		}
+
 		// ---------- everything below is protected ----------
 		await requireAdmin(request, env.ADMIN_API_TOKEN);
 		const store = deps.getStore(env);
@@ -289,7 +311,7 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 				return json({ success: true, intent: 'follow_up', investigationId, answer: result.answer }, 200, requestId);
 			}
 			const askedAt = new Date(now()).toISOString();
-			const reply = await handleAsk(message, await store.getChat());
+			const reply = await handleAsk(store, message, await store.getChat(), false);
 			await store.appendChat([
 				{ role: 'user', content: message, at: askedAt },
 				{ role: 'assistant', content: reply.answer, at: new Date(now()).toISOString() },
@@ -304,10 +326,49 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 
 		throw new HttpError(404, 'Not found');
 
-		async function handleAsk(message: string, history: ChatTurn[]) {
-			const intent = detectIntent(message);
-			const target = resolveTarget(message, history);
+		async function handleVisitorChat(session: string): Promise<Response> {
+			const visitors = deps.getVisitorStore(env);
+			if (pathname === '/api/chat') {
+				if (method === 'GET') return json({ messages: await visitors.getVisitorChat(session) }, 200, requestId);
+				if (method !== 'DELETE') throw new HttpError(405, 'Method not allowed');
+				await visitors.clearVisitorChat(session);
+				return json({ success: true }, 200, requestId);
+			}
 
+			if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+			const { message, investigationId } = await parseJsonBody(request, AskSchema);
+			if (investigationId) throw new HttpError(401, 'Investigation follow-ups need the admin token');
+			const askedAt = now();
+			const visitor = await visitorKey(request.headers.get('cf-connecting-ip') ?? 'unknown', env.ADMIN_API_TOKEN ?? '', askedAt);
+			const quota = await visitors.takeVisitorQuota(visitor);
+			if (!quota.allowed) throw new HttpError(429, quota.reason);
+
+			const reply = await handleAsk(deps.getStore(env), message, await visitors.getVisitorChat(session), true);
+			await visitors.appendVisitorChat(session, [
+				{ role: 'user', content: message, at: new Date(askedAt).toISOString() },
+				{ role: 'assistant', content: reply.answer, at: new Date(now()).toISOString() },
+			]);
+			return json(reply, 200, requestId);
+		}
+
+		/** Visitors get the same tools, but only for monitored sites and without changing any stored state. */
+		async function handleAsk(store: AgentStore, message: string, history: ChatTurn[], visitor: boolean) {
+			const maxTokens = visitor ? VISITOR_LIMITS.maxOutputTokens : undefined;
+			const intent = detectIntent(message);
+			let target = resolveTarget(message, history);
+			if (visitor && target && (intent === 'investigate' || intent === 'check_endpoint')) {
+				const requested = target;
+				target = monitored().find((u) => safeNormalise(u) === requested) ?? null;
+				if (!target) {
+					return { success: true, intent, answer: `The demo chat only covers the monitored websites: ${monitored().map((u) => new URL(u).hostname).join(', ')}.` };
+				}
+			}
+
+			if (intent === 'investigate' && visitor) {
+				const findings = investigate(await store.getState(), monitored(), target, now());
+				const summary = await chat(ai, investigationMessages(message, findings, history), log, maxTokens);
+				return { success: true, intent, tool: 'investigate', result: findings, answer: summary ?? fallbackSummary(findings) };
+			}
 			if (intent === 'investigate') {
 				const investigation = await createInvestigation(store, message, target, history);
 				return { success: true, intent, tool: 'investigate', investigationId: investigation.id, result: investigation.findings, answer: investigation.summary };
@@ -320,7 +381,7 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 				const incidents = (await store.getState()).incidentHistory;
 				const t = now();
 				result = {
-					incidents: analyseIncidents(incidents, t),
+					incidents: analyseIncidents(visitor ? incidents.slice(-20) : incidents, t),
 					mostUnreliableWebsites: getMostUnreliableWebsites(incidents),
 					totalDowntime: formatDuration(calculateTotalDowntime(incidents, t)),
 					averageDowntime: formatDuration(calculateAverageDowntime(incidents, t)),
@@ -341,7 +402,7 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 			} else if (intent === 'check_endpoint' && target) {
 				tool = 'check_endpoint';
 				const checkResult: CheckResult = { url: target, checkedAt: new Date(now()).toISOString(), ...(await check(target)) };
-				await store.processCheck(checkResult);
+				if (!visitor) await store.processCheck(checkResult);
 				result = checkResult;
 			}
 
@@ -349,11 +410,12 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 				const answer = await chat(
 					ai,
 					[
-						{ role: 'system', content: 'You are a network operations assistant. Answer network-related questions briefly. If the user wants a website checked, ask them for the URL. No check was run for this message, so never claim that one was.' },
+						{ role: 'system', content: 'You are a network operations assistant. Answer network-related questions briefly and politely decline anything else. If the user wants a website checked, ask them for the URL. No check was run for this message, so never claim that one was.' },
 						...chatContext(history),
 						{ role: 'user', content: message },
 					],
 					log,
+					maxTokens,
 				);
 				return { success: true, intent, answer: answer ?? 'The AI assistant is unavailable right now. Try asking about incidents, recent checks, or a specific URL.' };
 			}
@@ -369,6 +431,7 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 					{ role: 'user', content: `Question: ${message}\n\nData from ${tool}:\n${JSON.stringify(result)}` },
 				],
 				log,
+				maxTokens,
 			);
 			return { success: true, intent, tool, result, answer: answer ?? 'AI explanation unavailable; see the raw result.' };
 		}

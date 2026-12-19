@@ -1,9 +1,11 @@
 import { Agent, callable } from 'agents';
 import type { AgentState, ChatTurn, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
+import { EMPTY_VISITORS, appendVisitorTurns, clearVisitorSession, takeQuota, visitorHistory, type QuotaDecision } from './lib/visitors';
 import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
 
 /**
- * Persistent monitoring state (one Durable Object instance named "network-ops").
+ * Persistent monitoring state (the Durable Object instance named "network-ops").
+ * A second instance, "public-chat", only holds visitor chats, keeping public traffic away from monitoring.
  * All transitions are pure functions in lib/state.ts; this class just persists them.
  * Durable Objects process one request at a time, so read-modify-write here cannot race.
  */
@@ -62,6 +64,30 @@ export class NetworkOperationsAgent extends Agent<Env, AgentState> {
 
 	async clearChat(): Promise<void> {
 		this.setState(clearChat(this.current()));
+	}
+
+	// ---- Public chat (the "public-chat" instance) ----
+
+	async takeVisitorQuota(visitor: string): Promise<QuotaDecision> {
+		const { state, decision } = takeQuota(this.visitors(), visitor, Date.now());
+		if (decision.allowed) this.setState({ ...this.current(), visitors: state });
+		return decision;
+	}
+
+	async getVisitorChat(session: string): Promise<ChatTurn[]> {
+		return visitorHistory(this.visitors(), session, Date.now());
+	}
+
+	async appendVisitorChat(session: string, turns: ChatTurn[]): Promise<void> {
+		this.setState({ ...this.current(), visitors: appendVisitorTurns(this.visitors(), session, turns, Date.now()) });
+	}
+
+	async clearVisitorChat(session: string): Promise<void> {
+		this.setState({ ...this.current(), visitors: clearVisitorSession(this.visitors(), session) });
+	}
+
+	private visitors() {
+		return this.current().visitors ?? EMPTY_VISITORS;
 	}
 
 	onRequest(): Response {

@@ -85,7 +85,7 @@ export function App() {
 			</section>
 
 			<section className="card">
-				<Chat token={token} onToken={saveToken} onAnswered={load} />
+				<Chat token={token} onAnswered={load} />
 			</section>
 
 			<section>

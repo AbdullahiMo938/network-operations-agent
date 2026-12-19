@@ -487,9 +487,8 @@ pre {
 	font-size: 0.8rem;
 	padding: 4px 10px;
 }
-.chat-head + .token-field {
-	max-width: 320px;
-	margin-bottom: 12px;
+.chat-note {
+	margin: -6px 0 12px;
 }
 .chat-log {
 	max-height: 360px;

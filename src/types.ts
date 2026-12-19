@@ -115,6 +115,16 @@ export type AgentState = {
 	investigations?: Investigation[];
 	/** Chat memory, oldest first. Private: never part of the public dashboard payload. */
 	chat?: ChatTurn[];
+	/** Only used by the "public-chat" instance. */
+	visitors?: VisitorState;
+};
+
+/** Public chat: today's usage (by hashed IP) and each browser's private history. */
+export type VisitorState = {
+	day: string;
+	total: number;
+	usage: Record<string, number[]>;
+	sessions: Record<string, { updatedAt: number; turns: ChatTurn[] }>;
 };
 
 export type CheckTransition = { transition: 'opened' | 'resolved' | 'none'; incident: Incident | null };

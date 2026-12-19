@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, type ChatTurn } from '../api';
 import { Markdown } from './Markdown';
-import { TokenField } from './TokenField';
 
 type Props = {
+	/** Optional: with the admin token this is the admin conversation, without it a private, limited demo chat. */
 	token: string;
-	onToken: (token: string) => void;
 	/** Questions can trigger live checks and investigations, so refresh the dashboard afterwards. */
 	onAnswered: () => void;
 };
@@ -13,31 +12,30 @@ type Props = {
 const EXAMPLES = ['Is cloudflare.com online?', 'Which website is slowest?', 'Show me the incident history'];
 
 /** Chat with the agent. The history lives in the Durable Object, so it survives reloads and deploys. */
-export function Chat({ token, onToken, onAnswered }: Props) {
+export function Chat({ token, onAnswered }: Props) {
 	const [messages, setMessages] = useState<ChatTurn[]>([]);
 	const [input, setInput] = useState('');
 	const [pending, setPending] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const log = useRef<HTMLDivElement>(null);
-	const hasToken = token.trim().length > 0;
+	const isAdmin = token.trim().length > 0;
 
-	// Load the stored history once a token is available (debounced while it is being typed).
+	// Load the stored history, and switch conversation when a token is entered (debounced while typing).
 	useEffect(() => {
 		setMessages([]);
 		setError(null);
-		if (!hasToken) return;
 		let cancelled = false;
 		const timer = setTimeout(() => {
 			api
 				.chatHistory()
 				.then((r) => !cancelled && setMessages(r.messages))
 				.catch((e) => !cancelled && setError(errorMessage(e)));
-		}, 400);
+		}, isAdmin ? 400 : 0);
 		return () => {
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [token, hasToken]);
+	}, [token, isAdmin]);
 
 	useEffect(() => {
 		log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -83,7 +81,11 @@ export function Chat({ token, onToken, onAnswered }: Props) {
 					</button>
 				)}
 			</div>
-			<TokenField token={token} onToken={onToken} />
+			<p className="muted small chat-note">
+				{isAdmin
+					? 'Using the admin conversation.'
+					: 'Demo chat: no sign-in needed. Covers the monitored websites, with a daily message limit. Your conversation is private to this browser and kept for 7 days.'}
+			</p>
 
 			<div className="chat chat-log" ref={log} role="log" aria-label="Chat history" tabIndex={0}>
 				{messages.length === 0 && !pending && (
@@ -108,7 +110,7 @@ export function Chat({ token, onToken, onAnswered }: Props) {
 			{messages.length === 0 && (
 				<div className="examples">
 					{EXAMPLES.map((q) => (
-						<button key={q} className="small-button" onClick={() => send(q)} disabled={!hasToken || pending !== null}>
+						<button key={q} className="small-button" onClick={() => send(q)} disabled={pending !== null}>
 							{q}
 						</button>
 					))}
@@ -126,10 +128,9 @@ export function Chat({ token, onToken, onAnswered }: Props) {
 					value={input}
 					maxLength={1000}
 					onChange={(e) => setInput(e.target.value)}
-					placeholder={hasToken ? 'Ask a question…' : 'Enter the admin token to chat'}
-					disabled={!hasToken}
+					placeholder="Ask a question…"
 				/>
-				<button type="submit" disabled={!hasToken || pending !== null || !input.trim()}>
+				<button type="submit" disabled={pending !== null || !input.trim()}>
 					Send
 				</button>
 			</form>

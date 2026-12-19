@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { routeAgentRequest } from 'agents';
 import { NetworkOperationsAgent } from './agent';
-import { handleRequest, type AgentStore, type AppEnv } from './router';
+import { handleRequest, type AgentStore, type AppEnv, type VisitorStore } from './router';
 import { sendDiscordAlert } from './lib/discord';
 import { createLogger } from './lib/logger';
 import { checkEndpoint, parseMonitoredUrls, runMonitoringCycle } from './lib/monitoring';
@@ -19,6 +19,7 @@ export class MyDurableObject extends DurableObject<Env> {
 }
 
 const AGENT_NAME = 'network-ops';
+const PUBLIC_CHAT_NAME = 'public-chat';
 
 function getStore(env: Env): AgentStore {
 	return env.NETWORK_OPERATIONS_AGENT.getByName(AGENT_NAME) as unknown as AgentStore;
@@ -28,6 +29,7 @@ export default {
 	async fetch(request, env): Promise<Response> {
 		return handleRequest(request, env as unknown as AppEnv, {
 			getStore: () => getStore(env),
+			getVisitorStore: () => env.NETWORK_OPERATIONS_AGENT.getByName(PUBLIC_CHAT_NAME) as unknown as VisitorStore,
 			routeAgent: (req) => routeAgentRequest(req, env),
 		});
 	},

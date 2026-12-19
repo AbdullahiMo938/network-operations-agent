@@ -9,7 +9,7 @@ It checks a set of websites every five minutes, opens and resolves incidents aut
 - **Dashboard:** <https://network-operations-agent.abdullahimo.workers.dev>
 - **Public API:** [`/api/health`](https://network-operations-agent.abdullahimo.workers.dev/api/health) · [`/api/dashboard`](https://network-operations-agent.abdullahimo.workers.dev/api/dashboard) · [`/api/incidents`](https://network-operations-agent.abdullahimo.workers.dev/api/incidents) · [`/api/investigations`](https://network-operations-agent.abdullahimo.workers.dev/api/investigations)
 
-The dashboard and read-only API are public. The chat, AI investigations and other admin actions need the admin token.
+The dashboard, read-only API and demo chat are public, so you can try the agent without signing in. Saved AI investigations and other admin actions need the admin token.
 
 ![Monitoring dashboard](docs/images/dashboard.png)
 
@@ -19,8 +19,8 @@ The dashboard and read-only API are public. The chat, AI investigations and othe
 |---|---|---|
 | **LLM** | Workers AI (GLM-4.7-flash) answers chat questions and explains investigation findings | [`src/lib/ai.ts`](src/lib/ai.ts) |
 | **Workflow / coordination** | A Cron Trigger runs the monitoring cycle every 5 minutes: check → retry → open or resolve incident → alert. `/ask` routes each question to the right tool | [`src/lib/monitoring.ts`](src/lib/monitoring.ts), [`src/router.ts`](src/router.ts), `scheduled()` in [`src/index.ts`](src/index.ts) |
-| **User input** | Chat box on the dashboard, which calls `POST /ask` | [`dashboard/src/components/Chat.tsx`](dashboard/src/components/Chat.tsx) |
-| **Memory / state** | A Durable Object (Agents SDK) stores the chat history, checks, incidents and investigations. Recent chat turns are sent back to the model | [`src/agent.ts`](src/agent.ts), [`src/lib/state.ts`](src/lib/state.ts) |
+| **User input** | Chat box on the dashboard, which calls `POST /ask`. Open to visitors, no token needed | [`dashboard/src/components/Chat.tsx`](dashboard/src/components/Chat.tsx) |
+| **Memory / state** | A Durable Object (Agents SDK) stores the chat history, checks, incidents and investigations. Recent chat turns are sent back to the model | [`src/agent.ts`](src/agent.ts), [`src/lib/state.ts`](src/lib/state.ts), [`src/lib/visitors.ts`](src/lib/visitors.ts) |
 
 ## Features
 
@@ -43,8 +43,10 @@ The dashboard and read-only API are public. The chat, AI investigations and othe
 
 ### Chat with memory
 - Ask questions in plain English from the dashboard. The agent looks up incidents or recent checks, runs a live check, or starts an investigation.
-- The conversation is saved in the Durable Object (last 40 messages), so it survives reloads and deploys. The last 10 messages are sent to the model, so follow-ups like *"check it again"* work.
-- There is one shared history for the admin. It is only readable with the admin token, and can be cleared from the dashboard.
+- The conversation is saved in a Durable Object, so it survives reloads and deploys. The last 10 messages are sent to the model, so follow-ups like *"check it again"* work.
+- **Visitors** need no token. Each browser gets its own private conversation (last 20 messages, deleted after 7 days). Visitor questions are read-only: they cover the monitored sites only and never change checks, incidents or investigations.
+- **Visitor limits:** 5 messages a minute and 15 a day per IP address, and 75 a day in total, sized to keep the demo within the free Workers AI allowance. Only a salted hash of the IP is stored, and the counts reset daily.
+- **The admin** (with the token) has a separate conversation (last 40 messages), can check any public URL, and has no message limit.
 
 ### Monitoring dashboard (React + TypeScript)
 - Overall status, websites online, uptime (24h), average response time, active incidents, total downtime, mean time to recovery.
@@ -64,13 +66,13 @@ A deterministic analysis engine runs first. Workers AI then explains its finding
 - If Workers AI is unavailable, a deterministic summary is returned instead of an error.
 
 ### Security and reliability
-- All write, AI and admin endpoints need `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time comparison). If the token is not configured, they are disabled rather than left open.
+- All write and admin endpoints need `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time comparison). The only exception is the read-only, rate-limited visitor chat. If the token is not configured, they are disabled rather than left open.
 - Every request body is validated with Zod: content type, 16 KB size limit, strict schemas and length limits. Live checks refuse private and local addresses (SSRF protection).
 - The Discord webhook is a secret. Only genuine `discord.com/api/webhooks/...` URLs are accepted, `@everyone`/role mentions are disabled, and the URL is never logged or returned.
 - Structured JSON logs with request IDs, with secrets redacted automatically (Workers Logs indexes the fields).
 - Errors return consistent JSON. Internal details are logged, never sent to clients.
 - Security headers on the dashboard (CSP, `X-Frame-Options`, `nosniff`) and `no-store` on API responses.
-- 118 automated unit tests.
+- 127 automated unit tests.
 
 ## Architecture
 
@@ -97,6 +99,7 @@ src/
     ├── state.ts          Pure incident/state transitions (duplicate prevention, caps)
     ├── investigation.ts  Anomaly detection, failure analysis, causes, recommendations
     ├── analytics.ts      Uptime, response time, downtime, MTTR, percentiles
+    ├── visitors.ts       Public chat: private histories and message limits
     ├── dashboard.ts      Builds the /api/dashboard payload
     ├── ai.ts             Workers AI calls, prompts, safe fallback
     ├── discord.ts        Webhook validation + messages
@@ -122,18 +125,18 @@ All logic in `src/lib` and `src/router.ts` is plain TypeScript with injected dep
 | GET | `/api/investigations/:id` | – | Full investigation with findings and follow-ups |
 | POST | `/api/investigate` | 🔒 | Start an investigation. Body: `{ "url"?: string, "question"?: string }` |
 | POST | `/api/investigations/:id/messages` | 🔒 | Follow-up question. Body: `{ "question": string }` |
-| POST | `/ask` | 🔒 | Natural-language question, remembered in the chat history. Body: `{ "message": string, "investigationId"?: string }` |
-| GET | `/api/chat` | 🔒 | Stored chat history |
-| DELETE | `/api/chat` | 🔒 | Clear the chat history |
+| POST | `/ask` | 🔒 / 💬 | Natural-language question, remembered in the chat history. Body: `{ "message": string, "investigationId"?: string }` |
+| GET | `/api/chat` | 🔒 / 💬 | Stored chat history |
+| DELETE | `/api/chat` | 🔒 / 💬 | Clear the chat history |
 | POST | `/api/check` | 🔒 | Live check of one URL. Body: `{ "url": string }` |
 | POST | `/api/incidents/resolve` | 🔒 | Manually resolve an active incident (e.g. a site removed from monitoring). Body: `{ "url": string }` |
 | POST | `/api/monitoring/run` | 🔒 | Run a monitoring cycle now (same as the cron job) |
 | POST | `/api/admin/test-discord` | 🔒 | Send a Discord test message |
 | * | `/agents/*` | 🔒 | Agents SDK routes |
 
-Read-only endpoints are public so the dashboard can be shared for demos. They never include secrets. 🔒 means `Authorization: Bearer <ADMIN_API_TOKEN>` is required.
+Read-only endpoints are public so the dashboard can be shared for demos. They never include secrets. 🔒 means `Authorization: Bearer <ADMIN_API_TOKEN>` is required. 💬 means visitors can use it without a token by sending a random UUID in `X-Chat-Session`, which identifies their private conversation.
 
-Errors use one format: `{ "success": false, "error": "...", "details"?: [...], "requestId": "..." }` with 400, 401, 404, 405, 413, 415, 500, 502 or 503.
+Errors use one format: `{ "success": false, "error": "...", "details"?: [...], "requestId": "..." }` with 400, 401, 404, 405, 413, 415, 429, 500, 502 or 503.
 
 Example (PowerShell):
 
@@ -199,7 +202,7 @@ npm test
 npm run typecheck
 ```
 
-The suite covers incident creation and recovery, duplicate alert prevention, Discord failures, per-site failure isolation, check retries, timeout and connection-error classification, auth, request validation, API error handling, chat memory, the AI fallback, investigations and follow-ups, anomaly and failure detection, dashboard aggregation and log redaction.
+The suite covers incident creation and recovery, duplicate alert prevention, Discord failures, per-site failure isolation, check retries, timeout and connection-error classification, auth, request validation, API error handling, chat memory, visitor limits and privacy, the AI fallback, investigations and follow-ups, anomaly and failure detection, dashboard aggregation and log redaction.
 
 ### Run with Docker
 
