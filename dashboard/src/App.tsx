@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type DashboardData } from './api';
+import { api, tokenStore, type DashboardData } from './api';
 import { CheckStrip, DowntimeBars, ResponseChart } from './components/Charts';
+import { Chat } from './components/Chat';
 import { Investigations } from './components/Investigations';
 import { formatDuration, formatMs, formatPercent, formatTime, hostOf, timeAgo } from './format';
 
@@ -17,6 +18,12 @@ export function App() {
 	const [data, setData] = useState<DashboardData | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
+	const [token, setToken] = useState(tokenStore.get);
+
+	const saveToken = (value: string) => {
+		tokenStore.set(value.trim());
+		setToken(value);
+	};
 
 	const load = useCallback(async () => {
 		setLoading(true);
@@ -75,6 +82,10 @@ export function App() {
 				<Kpi label="Active incidents" value={String(o.activeIncidentCount)} tone={o.activeIncidentCount > 0 ? 'critical' : undefined} />
 				<Kpi label="Total downtime" value={formatDuration(data.downtime.totalMs)} />
 				<Kpi label="Mean time to recovery" value={formatDuration(data.downtime.meanTimeToRecoveryMs)} />
+			</section>
+
+			<section className="card">
+				<Chat token={token} onToken={saveToken} onAnswered={load} />
 			</section>
 
 			<section>
@@ -153,7 +164,7 @@ export function App() {
 
 			<section className="card">
 				<h2>AI investigations</h2>
-				<Investigations data={data} onChanged={load} />
+				<Investigations data={data} token={token} onToken={saveToken} onChanged={load} />
 			</section>
 
 			<div className="two-col">

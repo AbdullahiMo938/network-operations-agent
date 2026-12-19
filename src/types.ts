@@ -36,6 +36,13 @@ export type InvestigationMessage = {
 	at: string;
 };
 
+/** One turn of the dashboard chat (POST /ask), stored in the Durable Object. */
+export type ChatTurn = {
+	role: 'user' | 'assistant';
+	content: string;
+	at: string;
+};
+
 export type Investigation = {
 	id: string;
 	createdAt: string;
@@ -106,6 +113,8 @@ export type AgentState = {
 	recentChecks: CheckResult[];
 	notifications: NotificationRecord[];
 	investigations?: Investigation[];
+	/** Chat memory, oldest first. Private: never part of the public dashboard payload. */
+	chat?: ChatTurn[];
 };
 
 export type CheckTransition = { transition: 'opened' | 'resolved' | 'none'; incident: Incident | null };

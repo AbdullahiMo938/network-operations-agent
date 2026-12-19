@@ -1,8 +1,8 @@
 // HTTP API for the Worker. Has no dependency on `cloudflare:workers` or the Agents SDK,
 // so the whole API (auth, validation, error handling) is covered by plain Vitest unit tests.
 
-import type { AgentState, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
-import { chat, followUpMessages, investigationMessages, type AiRunner } from './lib/ai';
+import type { AgentState, ChatTurn, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
+import { chat, chatContext, followUpMessages, investigationMessages, type AiRunner } from './lib/ai';
 import { requireAdmin } from './lib/auth';
 import { buildDashboard } from './lib/dashboard';
 import { sendDiscordAlert, DiscordNotConfiguredError } from './lib/discord';
@@ -50,6 +50,9 @@ export type AgentStore = {
 	recordNotification(notification: NotificationRecord): Promise<void>;
 	saveInvestigation(investigation: Investigation): Promise<void>;
 	getInvestigation(id: string): Promise<Investigation | null>;
+	getChat(): Promise<ChatTurn[]>;
+	appendChat(turns: ChatTurn[]): Promise<void>;
+	clearChat(): Promise<void>;
 };
 
 export type RouterDeps = {
@@ -95,6 +98,17 @@ export function extractUrl(message: string): string | null {
 	}
 }
 
+/** The URL in the message or, for "check it again" style messages, the last one the user mentioned. */
+export function resolveTarget(message: string, history: ChatTurn[]): string | null {
+	const direct = extractUrl(message);
+	if (direct || !/\b(it|its|again|that (?:site|website|one)|this (?:site|website|one))\b/i.test(message)) return direct;
+	for (const turn of [...history].reverse()) {
+		const earlier = turn.role === 'user' ? extractUrl(turn.content) : null;
+		if (earlier) return earlier;
+	}
+	return null;
+}
+
 function safeNormalise(url: string): string {
 	try {
 		return new URL(url).toString();
@@ -117,10 +131,10 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 	const ai = env.AI as AiRunner | undefined;
 	const monitored = () => parseMonitoredUrls(env.MONITORED_URLS, log);
 
-	const createInvestigation = async (store: AgentStore, question: string, target: string | null): Promise<Investigation> => {
+	const createInvestigation = async (store: AgentStore, question: string, target: string | null, history: ChatTurn[] = []): Promise<Investigation> => {
 		const state = await store.getState();
 		const findings = investigate(state, monitored(), target, now());
-		const aiSummary = await chat(ai, investigationMessages(question, findings), log);
+		const aiSummary = await chat(ai, investigationMessages(question, findings, history), log);
 		const investigation: Investigation = {
 			id: newInvestigationId(),
 			createdAt: new Date(now()).toISOString(),
@@ -208,6 +222,13 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 			return json({ success: true, investigationId: id.data, answer: result.answer, aiGenerated: result.aiGenerated, messages: result.investigation.messages }, 200, requestId);
 		}
 
+		if (pathname === '/api/chat') {
+			if (method === 'GET') return json({ messages: await store.getChat() }, 200, requestId);
+			if (method !== 'DELETE') throw new HttpError(405, 'Method not allowed');
+			await store.clearChat();
+			return json({ success: true }, 200, requestId);
+		}
+
 		if (pathname === '/api/investigate') {
 			if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
 			const body = await parseJsonBody(request, InvestigateSchema);
@@ -262,7 +283,18 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 		if (pathname === '/ask') {
 			if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
 			const { message, investigationId } = await parseJsonBody(request, AskSchema);
-			return json(await handleAsk(message, investigationId), 200, requestId);
+			// Follow-ups by id are remembered with their investigation instead of the chat.
+			if (investigationId) {
+				const result = await answerFollowUp(store, investigationId, message);
+				return json({ success: true, intent: 'follow_up', investigationId, answer: result.answer }, 200, requestId);
+			}
+			const askedAt = new Date(now()).toISOString();
+			const reply = await handleAsk(message, await store.getChat());
+			await store.appendChat([
+				{ role: 'user', content: message, at: askedAt },
+				{ role: 'assistant', content: reply.answer, at: new Date(now()).toISOString() },
+			]);
+			return json(reply, 200, requestId);
 		}
 
 		if (pathname.startsWith('/agents/') && deps.routeAgent) {
@@ -272,17 +304,12 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 
 		throw new HttpError(404, 'Not found');
 
-		async function handleAsk(message: string, investigationId?: string) {
-			if (investigationId) {
-				const result = await answerFollowUp(store, investigationId, message);
-				return { success: true, intent: 'follow_up', investigationId, answer: result.answer };
-			}
-
+		async function handleAsk(message: string, history: ChatTurn[]) {
 			const intent = detectIntent(message);
-			const target = extractUrl(message);
+			const target = resolveTarget(message, history);
 
 			if (intent === 'investigate') {
-				const investigation = await createInvestigation(store, message, target);
+				const investigation = await createInvestigation(store, message, target, history);
 				return { success: true, intent, tool: 'investigate', investigationId: investigation.id, result: investigation.findings, answer: investigation.summary };
 			}
 
@@ -322,7 +349,8 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 				const answer = await chat(
 					ai,
 					[
-						{ role: 'system', content: 'You are a network operations assistant. Answer network-related questions briefly. If the user wants a website checked, ask them for the URL.' },
+						{ role: 'system', content: 'You are a network operations assistant. Answer network-related questions briefly. If the user wants a website checked, ask them for the URL. No check was run for this message, so never claim that one was.' },
+						...chatContext(history),
 						{ role: 'user', content: message },
 					],
 					log,
@@ -337,6 +365,7 @@ export async function handleRequest(request: Request, env: AppEnv, deps: RouterD
 						role: 'system',
 						content: 'You are a network operations assistant. Explain the data you are given clearly and concisely. Use only the data provided. If the data is an empty list, say there are no records yet.',
 					},
+					...chatContext(history),
 					{ role: 'user', content: `Question: ${message}\n\nData from ${tool}:\n${JSON.stringify(result)}` },
 				],
 				log,

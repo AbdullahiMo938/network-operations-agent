@@ -1,6 +1,6 @@
-import type { DashboardData, Investigation } from '../../src/types';
+import type { ChatTurn, DashboardData, Investigation } from '../../src/types';
 
-export type { DashboardData, Investigation };
+export type { ChatTurn, DashboardData, Investigation };
 
 const TOKEN_KEY = 'noa-admin-token';
 
@@ -16,6 +16,11 @@ export class ApiError extends Error {
 	) {
 		super(message);
 	}
+}
+
+export function errorMessage(e: unknown): string {
+	if (e instanceof ApiError && e.status === 401) return 'The admin token was rejected.';
+	return e instanceof Error ? e.message : String(e);
 }
 
 async function request<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
@@ -39,5 +44,8 @@ export const api = {
 			{ method: 'POST', body: JSON.stringify({ question }) },
 			true,
 		),
+	ask: (message: string) => request<{ answer: string }>('/ask', { method: 'POST', body: JSON.stringify({ message }) }, true),
+	chatHistory: () => request<{ messages: ChatTurn[] }>('/api/chat', {}, true),
+	clearChat: () => request<{ success: boolean }>('/api/chat', { method: 'DELETE' }, true),
 	runMonitoring: () => request<{ summary: unknown }>('/api/monitoring/run', { method: 'POST' }, true),
 };

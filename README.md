@@ -9,9 +9,18 @@ It checks a set of websites every five minutes, opens and resolves incidents aut
 - **Dashboard:** <https://network-operations-agent.abdullahimo.workers.dev>
 - **Public API:** [`/api/health`](https://network-operations-agent.abdullahimo.workers.dev/api/health) · [`/api/dashboard`](https://network-operations-agent.abdullahimo.workers.dev/api/dashboard) · [`/api/incidents`](https://network-operations-agent.abdullahimo.workers.dev/api/incidents) · [`/api/investigations`](https://network-operations-agent.abdullahimo.workers.dev/api/investigations)
 
-The dashboard and read-only API are public. Running AI investigations and the other admin actions needs the admin token.
+The dashboard and read-only API are public. The chat, AI investigations and other admin actions need the admin token.
 
 ![Monitoring dashboard](docs/images/dashboard.png)
+
+## Where the four components live
+
+| Component | What it does here | Code |
+|---|---|---|
+| **LLM** | Workers AI (GLM-4.7-flash) answers chat questions and explains investigation findings | [`src/lib/ai.ts`](src/lib/ai.ts) |
+| **Workflow / coordination** | A Cron Trigger runs the monitoring cycle every 5 minutes: check → retry → open or resolve incident → alert. `/ask` routes each question to the right tool | [`src/lib/monitoring.ts`](src/lib/monitoring.ts), [`src/router.ts`](src/router.ts), `scheduled()` in [`src/index.ts`](src/index.ts) |
+| **User input** | Chat box on the dashboard, which calls `POST /ask` | [`dashboard/src/components/Chat.tsx`](dashboard/src/components/Chat.tsx) |
+| **Memory / state** | A Durable Object (Agents SDK) stores the chat history, checks, incidents and investigations. Recent chat turns are sent back to the model | [`src/agent.ts`](src/agent.ts), [`src/lib/state.ts`](src/lib/state.ts) |
 
 ## Features
 
@@ -31,6 +40,11 @@ The dashboard and read-only API are public. Running AI investigations and the ot
 - Delivery success or failure is recorded. A Discord failure never stops monitoring.
 
 ![Discord outage and recovery notifications](docs/images/discord-notifications.png)
+
+### Chat with memory
+- Ask questions in plain English from the dashboard. The agent looks up incidents or recent checks, runs a live check, or starts an investigation.
+- The conversation is saved in the Durable Object (last 40 messages), so it survives reloads and deploys. The last 10 messages are sent to the model, so follow-ups like *"check it again"* work.
+- There is one shared history for the admin. It is only readable with the admin token, and can be cleared from the dashboard.
 
 ### Monitoring dashboard (React + TypeScript)
 - Overall status, websites online, uptime (24h), average response time, active incidents, total downtime, mean time to recovery.
@@ -56,7 +70,7 @@ A deterministic analysis engine runs first. Workers AI then explains its finding
 - Structured JSON logs with request IDs, with secrets redacted automatically (Workers Logs indexes the fields).
 - Errors return consistent JSON. Internal details are logged, never sent to clients.
 - Security headers on the dashboard (CSP, `X-Frame-Options`, `nosniff`) and `no-store` on API responses.
-- 110 automated unit tests.
+- 118 automated unit tests.
 
 ## Architecture
 
@@ -108,7 +122,9 @@ All logic in `src/lib` and `src/router.ts` is plain TypeScript with injected dep
 | GET | `/api/investigations/:id` | – | Full investigation with findings and follow-ups |
 | POST | `/api/investigate` | 🔒 | Start an investigation. Body: `{ "url"?: string, "question"?: string }` |
 | POST | `/api/investigations/:id/messages` | 🔒 | Follow-up question. Body: `{ "question": string }` |
-| POST | `/ask` | 🔒 | Natural-language question. Body: `{ "message": string, "investigationId"?: string }` |
+| POST | `/ask` | 🔒 | Natural-language question, remembered in the chat history. Body: `{ "message": string, "investigationId"?: string }` |
+| GET | `/api/chat` | 🔒 | Stored chat history |
+| DELETE | `/api/chat` | 🔒 | Clear the chat history |
 | POST | `/api/check` | 🔒 | Live check of one URL. Body: `{ "url": string }` |
 | POST | `/api/incidents/resolve` | 🔒 | Manually resolve an active incident (e.g. a site removed from monitoring). Body: `{ "url": string }` |
 | POST | `/api/monitoring/run` | 🔒 | Run a monitoring cycle now (same as the cron job) |
@@ -183,7 +199,7 @@ npm test
 npm run typecheck
 ```
 
-The suite covers incident creation and recovery, duplicate alert prevention, Discord failures, per-site failure isolation, check retries, timeout and connection-error classification, auth, request validation, API error handling, the AI fallback, investigations and follow-ups, anomaly and failure detection, dashboard aggregation and log redaction.
+The suite covers incident creation and recovery, duplicate alert prevention, Discord failures, per-site failure isolation, check retries, timeout and connection-error classification, auth, request validation, API error handling, chat memory, the AI fallback, investigations and follow-ups, anomaly and failure detection, dashboard aggregation and log redaction.
 
 ### Run with Docker
 

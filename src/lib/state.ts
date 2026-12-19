@@ -1,7 +1,7 @@
 // Pure state transitions for the NetworkOperationsAgent Durable Object.
 // The Agent class only calls these and persists the result, so all incident logic is unit-testable.
 
-import type { AgentState, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from '../types';
+import type { AgentState, ChatTurn, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from '../types';
 
 // Agent state is stored as one JSON value, so every list is capped to keep it well under storage limits.
 export const LIMITS = {
@@ -10,6 +10,8 @@ export const LIMITS = {
 	notifications: 100,
 	investigations: 15,
 	investigationMessages: 12,
+	chatTurns: 40,
+	chatTurnChars: 4000,
 } as const;
 
 export const INITIAL_STATE: AgentState = {
@@ -20,6 +22,7 @@ export const INITIAL_STATE: AgentState = {
 	recentChecks: [],
 	notifications: [],
 	investigations: [],
+	chat: [],
 };
 
 export function incidentId(url: string, startedAt: string): string {
@@ -47,6 +50,7 @@ export function normaliseState(state: Partial<AgentState> | undefined | null): A
 		recentChecks: s.recentChecks ?? [],
 		notifications: s.notifications ?? [],
 		investigations: s.investigations ?? [],
+		chat: s.chat ?? [],
 	};
 }
 
@@ -109,6 +113,16 @@ export function processCheck(state: AgentState, check: CheckResult): { state: Ag
 
 export function applyNotification(state: AgentState, notification: NotificationRecord): AgentState {
 	return { ...state, notifications: [notification, ...state.notifications].slice(0, LIMITS.notifications) };
+}
+
+/** Remember chat turns, keeping only the most recent ones. */
+export function appendChat(state: AgentState, turns: ChatTurn[]): AgentState {
+	const capped = turns.map((t) => ({ ...t, content: t.content.slice(0, LIMITS.chatTurnChars) }));
+	return { ...state, chat: [...(state.chat ?? []), ...capped].slice(-LIMITS.chatTurns) };
+}
+
+export function clearChat(state: AgentState): AgentState {
+	return { ...state, chat: [] };
 }
 
 export function upsertInvestigation(state: AgentState, investigation: Investigation): AgentState {

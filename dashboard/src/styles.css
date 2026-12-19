@@ -382,7 +382,8 @@ th {
 	flex-direction: column;
 	gap: 10px;
 }
-.inv-form label {
+.inv-form label,
+.token-field {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -475,6 +476,33 @@ pre {
 .msg .who {
 	font-size: 0.72rem;
 	color: var(--text-secondary);
+}
+.chat-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 8px;
+}
+.small-button {
+	font-size: 0.8rem;
+	padding: 4px 10px;
+}
+.chat-head + .token-field {
+	max-width: 320px;
+	margin-bottom: 12px;
+}
+.chat-log {
+	max-height: 360px;
+	overflow-y: auto;
+}
+.chat-log > p {
+	margin: 0;
+}
+.examples {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 10px;
 }
 .follow-form {
 	display: flex;

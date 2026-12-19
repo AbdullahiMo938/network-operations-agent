@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ApiError, api, tokenStore, type DashboardData, type Investigation } from '../api';
+import { api, errorMessage, type DashboardData, type Investigation } from '../api';
 import { formatTime, hostOf } from '../format';
 import { Markdown } from './Markdown';
+import { TokenField } from './TokenField';
 
 type Props = {
 	data: DashboardData;
+	token: string;
+	onToken: (token: string) => void;
 	onChanged: () => void;
 };
 
-export function Investigations({ data, onChanged }: Props) {
-	const [token, setToken] = useState(tokenStore.get());
+export function Investigations({ data, token, onToken, onChanged }: Props) {
 	const [target, setTarget] = useState('');
 	const [question, setQuestion] = useState('');
 	const [busy, setBusy] = useState(false);
@@ -30,15 +32,7 @@ export function Investigations({ data, onChanged }: Props) {
 		};
 	}, [selectedId]);
 
-	const handleError = (e: unknown) => {
-		if (e instanceof ApiError && e.status === 401) setError('The admin token was rejected.');
-		else setError(e instanceof Error ? e.message : String(e));
-	};
-
-	const saveToken = (value: string) => {
-		setToken(value);
-		tokenStore.set(value.trim());
-	};
+	const handleError = (e: unknown) => setError(errorMessage(e));
 
 	const runInvestigation = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -79,16 +73,7 @@ export function Investigations({ data, onChanged }: Props) {
 		<div className="investigations">
 			<div className="inv-side">
 				<form className="inv-form" onSubmit={runInvestigation}>
-					<label>
-						Admin token
-						<input
-							type="password"
-							autoComplete="off"
-							value={token}
-							onChange={(e) => saveToken(e.target.value)}
-							placeholder="Required to run AI investigations"
-						/>
-					</label>
+					<TokenField token={token} onToken={onToken} />
 					<label>
 						Website
 						<select value={target} onChange={(e) => setTarget(e.target.value)}>

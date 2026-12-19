@@ -1,6 +1,6 @@
 import { Agent, callable } from 'agents';
-import type { AgentState, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
-import { INITIAL_STATE, applyNotification, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
+import type { AgentState, ChatTurn, CheckResult, CheckTransition, Incident, Investigation, NotificationRecord } from './types';
+import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from './lib/state';
 
 /**
  * Persistent monitoring state (one Durable Object instance named "network-ops").
@@ -48,6 +48,20 @@ export class NetworkOperationsAgent extends Agent<Env, AgentState> {
 
 	async getInvestigation(id: string): Promise<Investigation | null> {
 		return this.current().investigations?.find((i) => i.id === id) ?? null;
+	}
+
+	// ---- Chat memory: questions asked through /ask and the agent's answers ----
+
+	async getChat(): Promise<ChatTurn[]> {
+		return this.current().chat ?? [];
+	}
+
+	async appendChat(turns: ChatTurn[]): Promise<void> {
+		this.setState(appendChat(this.current(), turns));
+	}
+
+	async clearChat(): Promise<void> {
+		this.setState(clearChat(this.current()));
 	}
 
 	onRequest(): Response {

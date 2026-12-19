@@ -1,4 +1,4 @@
-import type { Investigation, InvestigationFindings } from '../types';
+import type { ChatTurn, Investigation, InvestigationFindings } from '../types';
 import type { Logger } from './logger';
 
 export const AI_MODEL = '@cf/zai-org/glm-4.7-flash';
@@ -50,9 +50,17 @@ Rules:
 - Be concise and practical. Use short sections: "Summary", "Likely causes", "Recommended next steps".
 - Rank causes by confidence and cite the evidence for each.`;
 
-export function investigationMessages(question: string, findings: InvestigationFindings): ChatMessage[] {
+const CHAT_CONTEXT_TURNS = 10;
+
+/** The most recent chat turns, in the shape the model expects. */
+export function chatContext(history: ChatTurn[]): ChatMessage[] {
+	return history.slice(-CHAT_CONTEXT_TURNS).map(({ role, content }) => ({ role, content }));
+}
+
+export function investigationMessages(question: string, findings: InvestigationFindings, history: ChatTurn[] = []): ChatMessage[] {
 	return [
 		{ role: 'system', content: INVESTIGATOR_PROMPT },
+		...chatContext(history),
 		{ role: 'user', content: `Question: ${question}\n\nFINDINGS (JSON):\n${JSON.stringify(findings)}` },
 	];
 }

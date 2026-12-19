@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { detectIntent, extractUrl, handleRequest, type AppEnv } from '../src/router';
 import { MAX_BODY_BYTES } from '../src/lib/validation';
+import { LIMITS } from '../src/lib/state';
 import { createMemoryStore, createTestLogger, makeCheck } from './helpers';
 
 const TOKEN = 'test-admin-token-0123456789abcdef';
@@ -226,6 +227,64 @@ describe('investigations and follow-ups', () => {
 		const res = await t.call('/ask', { method: 'POST', json: { message: 'Is cloudflare.com online?' } });
 		expect(await res.json()).toMatchObject({ intent: 'check_endpoint', tool: 'check_endpoint' });
 		expect(t.store.state().recentChecks[0].url).toBe('https://cloudflare.com/');
+	});
+});
+
+describe('chat memory', () => {
+	const ask = (t: ReturnType<typeof setup>, message: string) => t.call('/ask', { method: 'POST', json: { message } });
+	const history = async (t: ReturnType<typeof setup>) =>
+		((await (await t.call('/api/chat', { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { messages: { role: string; content: string }[] }).messages;
+
+	it('stores each question and answer, and returns them in order', async () => {
+		const t = setup();
+		await ask(t, 'Hello there');
+		await ask(t, 'Show me the incident history');
+		expect((await history(t)).map((m) => [m.role, m.content])).toEqual([
+			['user', 'Hello there'],
+			['assistant', 'AI says: all good.'],
+			['user', 'Show me the incident history'],
+			['assistant', 'AI says: all good.'],
+		]);
+	});
+
+	it.each(['Thanks, tell me more', 'Show me the incident history', 'Why did b.com go down?'])('gives the model earlier turns: %s', async (message) => {
+		const t = setup();
+		await ask(t, 'My name is Sam');
+		await ask(t, message);
+		const { messages } = t.aiRun.mock.calls[1][1] as { messages: { role: string; content: string }[] };
+		expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+		expect(messages[1].content).toBe('My name is Sam');
+	});
+
+	it('resolves "it" to the last website mentioned', async () => {
+		const t = setup();
+		await ask(t, 'Is cloudflare.com online?');
+		await ask(t, 'Check it again');
+		expect(t.check.mock.calls).toEqual([['https://cloudflare.com/'], ['https://cloudflare.com/']]);
+	});
+
+	it('keeps only the most recent turns and caps their length', async () => {
+		const t = setup({ ai: async () => ({ response: 'y'.repeat(LIMITS.chatTurnChars + 500) }) });
+		for (let i = 0; i < LIMITS.chatTurns; i++) await ask(t, `Hello ${i}`);
+		const messages = await history(t);
+		expect(messages).toHaveLength(LIMITS.chatTurns);
+		expect(messages.at(-2)?.content).toBe(`Hello ${LIMITS.chatTurns - 1}`);
+		expect(messages.at(-1)?.content).toHaveLength(LIMITS.chatTurnChars);
+	});
+
+	it('can be cleared', async () => {
+		const t = setup();
+		await ask(t, 'Hello there');
+		expect((await t.call('/api/chat', { method: 'DELETE' })).status).toBe(200);
+		expect(await history(t)).toEqual([]);
+	});
+
+	it('is private: needs the token and never appears in the public dashboard', async () => {
+		const t = setup();
+		await ask(t, 'Hello private-question');
+		expect((await t.call('/api/chat')).status).toBe(401);
+		expect((await t.call('/api/chat', { method: 'DELETE', auth: false })).status).toBe(401);
+		expect(await (await t.call('/api/dashboard')).text()).not.toContain('private-question');
 	});
 });
 

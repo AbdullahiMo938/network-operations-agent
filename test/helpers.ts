@@ -1,6 +1,6 @@
-import type { AgentState, CheckResult, Investigation, NotificationRecord } from '../src/types';
+import type { AgentState, ChatTurn, CheckResult, Investigation, NotificationRecord } from '../src/types';
 import type { AgentStore } from '../src/router';
-import { INITIAL_STATE, applyNotification, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
+import { INITIAL_STATE, appendChat, applyNotification, clearChat, normaliseState, processCheck, resolveIncident, upsertInvestigation } from '../src/lib/state';
 import { createLogger } from '../src/lib/logger';
 
 /** In-memory stand-in for the NetworkOperationsAgent Durable Object, using the same pure reducers. */
@@ -29,6 +29,15 @@ export function createMemoryStore(initial: Partial<AgentState> = {}) {
 		},
 		async getInvestigation(id: string) {
 			return state.investigations?.find((i) => i.id === id) ?? null;
+		},
+		async getChat() {
+			return state.chat ?? [];
+		},
+		async appendChat(turns: ChatTurn[]) {
+			state = appendChat(state, turns);
+		},
+		async clearChat() {
+			state = clearChat(state);
 		},
 	};
 	return store;
