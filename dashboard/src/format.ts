@@ -23,6 +23,18 @@ export function formatTime(iso: string | null | undefined): string {
 	return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+/** Time only, for points within the last few hours. */
+export function formatClock(iso: string): string {
+	return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+const FAILURES: Record<string, string> = { timeout: 'Timed out', network_error: 'Could not connect', http_error: 'Error response' };
+
+export function describeFailure(statusCode?: number | null, reason?: string): string {
+	if (statusCode) return `HTTP ${statusCode}`;
+	return (reason && FAILURES[reason]) || 'Unknown';
+}
+
 export function timeAgo(iso: string | null | undefined, now = Date.now()): string {
 	if (!iso) return 'never';
 	const diff = now - new Date(iso).getTime();

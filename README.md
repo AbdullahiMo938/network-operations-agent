@@ -49,10 +49,10 @@ The dashboard, read-only API and demo chat are public, so you can try the agent 
 - **The admin** (with the token) has a separate conversation (last 40 messages), can check any public URL, and has no message limit.
 
 ### Monitoring dashboard (React + TypeScript)
-- Overall status, websites online, uptime (24h), average response time, active incidents, total downtime, mean time to recovery.
-- Per-site cards: uptime, average and p95 response time, a response-time chart with hover tooltips, and an up/down check strip.
-- Active incidents, incident history, downtime by website, recent checks and Discord notification history.
-- AI investigation panel with follow-up chat. Auto-refreshes every 30 seconds, with light and dark mode.
+- A status band that says what is happening ("All 3 websites are up") and turns green, amber or red with it.
+- One row per website: every recent check drawn as a bar (failed checks in red), plus average and p95 response time and uptime.
+- Incidents with cause and duration, total downtime, mean time to recovery, Discord alert history and recent checks.
+- AI investigation reports with follow-up questions. Refreshes every 30 seconds, works on phones, with light and dark mode.
 
 ### AI investigation
 A deterministic analysis engine runs first. Workers AI then explains its findings, so answers are grounded in real data and never invent metrics.

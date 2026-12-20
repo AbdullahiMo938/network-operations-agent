@@ -5,7 +5,7 @@ export function TokenField({ token, onToken }: Props) {
 	return (
 		<label className="token-field">
 			Admin token
-			<input type="password" autoComplete="off" value={token} onChange={(e) => onToken(e.target.value)} placeholder="Required to run investigations" />
+			<input type="password" autoComplete="off" value={token} onChange={(e) => onToken(e.target.value)} placeholder="Required" />
 		</label>
 	);
 }

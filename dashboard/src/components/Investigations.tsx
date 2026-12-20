@@ -87,21 +87,18 @@ export function Investigations({ data, token, onToken, onChanged }: Props) {
 					</label>
 					<label>
 						Question (optional)
-						<input value={question} maxLength={1000} onChange={(e) => setQuestion(e.target.value)} placeholder="Why has response time increased?" />
+						<input value={question} maxLength={1000} onChange={(e) => setQuestion(e.target.value)} placeholder="Why is it slower today?" />
 					</label>
 					<button type="submit" disabled={!hasToken || busy}>
-						{busy ? 'Investigating…' : 'Run investigation'}
+						{busy ? 'Investigating' : 'Investigate'}
 					</button>
 				</form>
 
-				<h3>Previous investigations</h3>
-				{data.investigations.length === 0 ? (
-					<p className="muted">None yet.</p>
-				) : (
-					<ul className="inv-list">
+				{data.investigations.length > 0 && (
+					<ul className="inv-list" aria-label="Previous investigations">
 						{data.investigations.map((inv) => (
 							<li key={inv.id}>
-								<button className={inv.id === selectedId ? 'link active' : 'link'} onClick={() => setSelectedId(inv.id)}>
+								<button className={inv.id === selectedId ? 'current' : undefined} onClick={() => setSelectedId(inv.id)}>
 									<span>{inv.question}</span>
 									<small>
 										{formatTime(inv.createdAt)} · {inv.target ? hostOf(inv.target) : 'all sites'}
@@ -116,11 +113,11 @@ export function Investigations({ data, token, onToken, onChanged }: Props) {
 			<div className="inv-main">
 				{error && (
 					<p className="error" role="alert">
-						⚠ {error}
+						{error}
 					</p>
 				)}
 				{!selected ? (
-					<p className="muted">Run an investigation to analyse response-time anomalies, repeated failures and likely outage causes.</p>
+					<p>An investigation looks for slowdowns, repeated failures and likely causes, then saves the report here. Running one needs the admin token.</p>
 				) : (
 					<article>
 						<header className="inv-header">
@@ -136,11 +133,10 @@ export function Investigations({ data, token, onToken, onChanged }: Props) {
 
 						<Findings inv={selected} />
 
-						<h4>Follow-up</h4>
-						<div className="chat">
+						<div className="transcript">
 							{selected.messages.map((m, i) => (
 								<div key={i} className={`msg ${m.role}`}>
-									<span className="who">{m.role === 'user' ? 'You' : 'Agent'}</span>
+									<span className="visually-hidden">{m.role === 'user' ? 'You asked:' : 'Agent:'}</span>
 									{m.role === 'assistant' ? <Markdown text={m.content} /> : <p>{m.content}</p>}
 								</div>
 							))}
@@ -150,7 +146,7 @@ export function Investigations({ data, token, onToken, onChanged }: Props) {
 								value={followUp}
 								maxLength={1000}
 								onChange={(e) => setFollowUp(e.target.value)}
-								placeholder={hasToken ? 'Ask a follow-up question…' : 'Enter the admin token to ask follow-ups'}
+								placeholder={hasToken ? 'Ask a follow-up question' : 'Enter the admin token to ask follow-ups'}
 								disabled={!hasToken || busy}
 							/>
 							<button type="submit" disabled={!hasToken || busy || !followUp.trim()}>
@@ -169,7 +165,7 @@ function Findings({ inv }: { inv: Investigation }) {
 	return (
 		<details className="findings">
 			<summary>
-				Evidence: {f.checksAnalysed} checks · {f.incidentHistory.totalIncidents} incidents · {f.potentialCauses.length} possible causes
+				Evidence: {f.checksAnalysed} checks · {f.incidentHistory.totalIncidents} incidents · {f.potentialCauses.length} possible cause{f.potentialCauses.length === 1 ? '' : 's'}
 			</summary>
 			{f.potentialCauses.length > 0 && (
 				<>
@@ -177,8 +173,7 @@ function Findings({ inv }: { inv: Investigation }) {
 					<ul>
 						{f.potentialCauses.map((c, i) => (
 							<li key={i}>
-								<strong>{c.url === '*' ? 'All sites' : hostOf(c.url)}</strong> — {c.cause}{' '}
-								<span className={`conf ${c.confidence}`}>{c.confidence} confidence</span>
+								<strong>{c.url === '*' ? 'All sites' : hostOf(c.url)}</strong>: {c.cause} ({c.confidence} confidence)
 								<br />
 								<small className="muted">{c.evidence}</small>
 								<ol>

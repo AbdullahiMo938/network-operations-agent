@@ -1,18 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, tokenStore, type DashboardData } from './api';
-import { CheckStrip, DowntimeBars, ResponseChart } from './components/Charts';
 import { Chat } from './components/Chat';
+import { CheckBars } from './components/CheckBars';
 import { Investigations } from './components/Investigations';
-import { formatDuration, formatMs, formatPercent, formatTime, hostOf, timeAgo } from './format';
+import { describeFailure, formatDuration, formatMs, formatPercent, formatTime, hostOf, timeAgo } from './format';
 
 const REFRESH_MS = 30_000;
-
-const STATUS_META = {
-	operational: { icon: '✓', label: 'All systems operational', tone: 'good' },
-	degraded: { icon: '!', label: 'Partial outage', tone: 'serious' },
-	outage: { icon: '✕', label: 'Major outage', tone: 'critical' },
-	no_data: { icon: '…', label: 'Waiting for first checks', tone: 'neutral' },
-} as const;
 
 export function App() {
 	const [data, setData] = useState<DashboardData | null>(null);
@@ -45,236 +38,195 @@ export function App() {
 
 	if (!data) {
 		return (
-			<main className="page">
-				<h1>Network Operations Agent</h1>
-				<p className={error ? 'error' : 'muted'}>{error ? `⚠ Could not load dashboard: ${error}` : 'Loading…'}</p>
-			</main>
+			<header className="band no_data">
+				<p className="name">Network Operations Agent</p>
+				<h1>{error ? 'The dashboard could not load' : 'Loading'}</h1>
+				{error && <p className="lede">{error}. It will try again in 30 seconds.</p>}
+			</header>
 		);
 	}
 
-	const o = data.overall;
-	const status = STATUS_META[o.status];
+	const { overall, downtime } = data;
+	const incidents = [...data.activeIncidents, ...data.incidentHistory];
 
 	return (
-		<main className="page">
-			<header className="top">
-				<div>
-					<h1>Network Operations Agent</h1>
-					<p className="muted">
-						{o.monitoredCount} websites monitored every 5 minutes · last check {timeAgo(o.lastCheckAt)}
-					</p>
-				</div>
-				<div className="top-actions">
-					<span className={`status-pill ${status.tone}`}>
-						<span aria-hidden="true">{status.icon}</span> {status.label}
-					</span>
+		<>
+			<header className={`band ${overall.status}`}>
+				<div className="band-top">
+					<p className="name">Network Operations Agent</p>
 					<button onClick={load} disabled={loading}>
-						{loading ? 'Refreshing…' : 'Refresh'}
+						{loading ? 'Refreshing' : 'Refresh'}
 					</button>
 				</div>
+				<h1>{headline(data)}</h1>
+				<p className="lede">
+					Last checked {timeAgo(overall.lastCheckAt)}.
+					{overall.uptime24h !== null &&
+						` Over 24 hours: ${formatPercent(overall.uptime24h)} uptime, ${formatMs(overall.averageResponseTime24h)} average response.`}
+				</p>
+				{error && <p className="lede">Could not refresh ({error}). These are the last known results.</p>}
 			</header>
-			{error && <p className="error">⚠ Refresh failed: {error} (showing last good data)</p>}
 
-			<section className="kpis" aria-label="Key metrics">
-				<Kpi label="Websites online" value={`${o.onlineCount} / ${o.monitoredCount}`} />
-				<Kpi label="Uptime (24h)" value={formatPercent(o.uptime24h)} />
-				<Kpi label="Avg response (24h)" value={formatMs(o.averageResponseTime24h)} />
-				<Kpi label="Active incidents" value={String(o.activeIncidentCount)} tone={o.activeIncidentCount > 0 ? 'critical' : undefined} />
-				<Kpi label="Total downtime" value={formatDuration(data.downtime.totalMs)} />
-				<Kpi label="Mean time to recovery" value={formatDuration(data.downtime.meanTimeToRecoveryMs)} />
-			</section>
-
-			<section className="card">
-				<Chat token={token} onAnswered={load} />
-			</section>
-
-			<section>
-				<h2>Websites</h2>
-				<div className="sites">
+			<main className="layout">
+				<section className="sites" aria-labelledby="sites-title">
+					<h2 id="sites-title">Websites</h2>
 					{data.sites.map((s) => (
-						<article className="card site" key={s.url}>
-							<header>
+						<article className="site" key={s.url}>
+							<div className="site-name">
 								<h3 title={s.url}>{hostOf(s.url)}</h3>
-								<SiteStatus online={s.currentlyOnline} />
-							</header>
-							<dl className="stats">
-								<div>
-									<dt>Uptime 24h</dt>
-									<dd>{formatPercent(s.uptime24h)}</dd>
-								</div>
-								<div>
-									<dt>Avg</dt>
-									<dd>{formatMs(s.averageResponseTime)}</dd>
-								</div>
-								<div>
-									<dt>p95</dt>
-									<dd>{formatMs(s.p95ResponseTime)}</dd>
-								</div>
-								<div>
-									<dt>Checks 24h</dt>
-									<dd>{s.checks24h}</dd>
-								</div>
+								<SiteState online={s.currentlyOnline} statusCode={s.lastStatusCode} />
+							</div>
+							<CheckBars points={s.series} label={hostOf(s.url)} />
+							<dl>
+								<Figure label="Average" value={formatMs(s.averageResponseTime)} />
+								<Figure label="95th pct." value={formatMs(s.p95ResponseTime)} />
+								<Figure label="Uptime 24h" value={formatPercent(s.uptime24h)} />
 							</dl>
-							<ResponseChart points={s.series} label={hostOf(s.url)} />
-							<CheckStrip points={s.series} />
-							<p className="muted small">
-								Last HTTP {s.lastStatusCode ?? '—'} · {timeAgo(s.lastCheckedAt)}
-							</p>
 						</article>
 					))}
-				</div>
-			</section>
+				</section>
 
-			<div className="two-col">
-				<section className="card">
-					<h2>Active incidents</h2>
-					{data.activeIncidents.length === 0 ? (
-						<p className="ok-text">✓ No active incidents</p>
-					) : (
-						<table>
-							<thead>
-								<tr>
-									<th>Website</th>
-									<th>Started</th>
-									<th>Duration</th>
-									<th>Failure</th>
-								</tr>
-							</thead>
-							<tbody>
-								{data.activeIncidents.map((i) => (
-									<tr key={i.id ?? i.startedAt}>
-										<td>{hostOf(i.url)}</td>
-										<td>{formatTime(i.startedAt)}</td>
-										<td>{formatDuration(i.durationMs)}</td>
-										<td>{i.statusCode ? `HTTP ${i.statusCode}` : (i.failureReason ?? '—')}</td>
+				<aside className="chat-pane" aria-labelledby="chat-title">
+					<Chat token={token} onAnswered={load} />
+				</aside>
+
+				<div className="rest">
+					<section aria-labelledby="incidents-title">
+						<h2 id="incidents-title">Incidents</h2>
+						{incidents.length === 0 ? (
+							<p>No website has gone down since monitoring started.</p>
+						) : (
+							<>
+								<p>
+									{formatDuration(downtime.totalMs)} of downtime in total
+									{downtime.meanTimeToRecoveryMs !== null && `, ${formatDuration(downtime.meanTimeToRecoveryMs)} to recover on average`}.
+								</p>
+								<Table head={['Website', 'Went down', 'Lasted', 'Cause', 'State']}>
+									{incidents.map((i) => (
+										<tr key={i.id ?? i.startedAt}>
+											<th scope="row">{hostOf(i.url)}</th>
+											<td>{formatTime(i.startedAt)}</td>
+											<td>{formatDuration(i.durationMs)}</td>
+											<td>{describeFailure(i.statusCode, i.failureReason)}</td>
+											<td className={i.status === 'active' ? 'bad' : undefined}>{i.status === 'active' ? 'Still down' : 'Resolved'}</td>
+										</tr>
+									))}
+								</Table>
+								{downtime.perWebsite.length > 1 && (
+									<Table head={['Website', 'Incidents', 'Total downtime']}>
+										{downtime.perWebsite.map((r) => (
+											<tr key={r.url}>
+												<th scope="row">{hostOf(r.url)}</th>
+												<td>{r.incidents}</td>
+												<td>{formatDuration(r.totalDowntimeMs)}</td>
+											</tr>
+										))}
+									</Table>
+								)}
+							</>
+						)}
+					</section>
+
+					<section aria-labelledby="alerts-title">
+						<h2 id="alerts-title">Discord alerts</h2>
+						{data.notifications.length === 0 ? (
+							<p>None sent yet. One goes out when a website goes down, and another when it recovers.</p>
+						) : (
+							<Table head={['Website', 'Alert', 'Sent', 'Delivery']}>
+								{data.notifications.map((n, i) => (
+									<tr key={i}>
+										<th scope="row">{hostOf(n.url)}</th>
+										<td>{n.type === 'outage' ? 'Outage' : 'Recovery'}</td>
+										<td>{formatTime(n.sentAt)}</td>
+										<td className={n.success ? undefined : 'bad'} title={n.error}>
+											{n.success ? 'Delivered' : 'Failed'}
+										</td>
 									</tr>
 								))}
-							</tbody>
-						</table>
-					)}
-				</section>
-				<section className="card">
-					<h2>Downtime by website</h2>
-					<DowntimeBars rows={data.downtime.perWebsite} />
-					<p className="muted small">
-						Average incident {formatDuration(data.downtime.averageMs)} · {o.incidentsHandled} incidents handled in total
-					</p>
-				</section>
-			</div>
+							</Table>
+						)}
+					</section>
 
-			<section className="card">
-				<h2>AI investigations</h2>
-				<Investigations data={data} token={token} onToken={saveToken} onChanged={load} />
-			</section>
+					<section aria-labelledby="investigations-title">
+						<h2 id="investigations-title">Investigations</h2>
+						<Investigations data={data} token={token} onToken={saveToken} onChanged={load} />
+					</section>
 
-			<div className="two-col">
-				<section className="card">
-					<h2>Incident history</h2>
-					{data.incidentHistory.length === 0 ? (
-						<p className="muted">No resolved incidents yet.</p>
-					) : (
-						<div className="scroll">
-							<table>
-								<thead>
-									<tr>
-										<th>Website</th>
-										<th>Started</th>
-										<th>Resolved</th>
-										<th>Duration</th>
-									</tr>
-								</thead>
-								<tbody>
-									{data.incidentHistory.map((i) => (
-										<tr key={i.id ?? i.startedAt}>
-											<td>{hostOf(i.url)}</td>
-											<td>{formatTime(i.startedAt)}</td>
-											<td>{formatTime(i.resolvedAt)}</td>
-											<td>{formatDuration(i.durationMs)}</td>
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</div>
-					)}
-				</section>
-				<section className="card">
-					<h2>Discord notifications</h2>
-					{data.notifications.length === 0 ? (
-						<p className="muted">No notifications sent yet.</p>
-					) : (
-						<div className="scroll">
-							<table>
-								<thead>
-									<tr>
-										<th>Type</th>
-										<th>Website</th>
-										<th>Sent</th>
-										<th>Delivery</th>
-									</tr>
-								</thead>
-								<tbody>
-									{data.notifications.map((n, i) => (
-										<tr key={i}>
-											<td>{n.type === 'outage' ? '🔴 Outage' : '🟢 Recovery'}</td>
-											<td>{hostOf(n.url)}</td>
-											<td>{formatTime(n.sentAt)}</td>
-											<td className={n.success ? 'ok-text' : 'bad-text'} title={n.error}>
-												{n.success ? '✓ Delivered' : '✕ Failed'}
-											</td>
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</div>
-					)}
-				</section>
-			</div>
-
-			<section className="card">
-				<h2>Recent network checks</h2>
-				<div className="scroll">
-					<table>
-						<thead>
-							<tr>
-								<th>Time</th>
-								<th>Website</th>
-								<th>Result</th>
-								<th>HTTP</th>
-								<th className="num">Response</th>
-							</tr>
-						</thead>
-						<tbody>
+					<section aria-labelledby="checks-title">
+						<h2 id="checks-title">Recent checks</h2>
+						<Table head={['Website', 'Checked', 'Result', 'Response']}>
 							{data.recentChecks.map((c, i) => (
 								<tr key={i}>
+									<th scope="row">{hostOf(c.url)}</th>
 									<td>{formatTime(c.checkedAt)}</td>
-									<td>{hostOf(c.url)}</td>
-									<td className={c.online ? 'ok-text' : 'bad-text'}>{c.online ? '✓ Up' : `✕ Down${c.failureReason ? ` (${c.failureReason})` : ''}`}</td>
-									<td>{c.statusCode ?? '—'}</td>
-									<td className="num">{formatMs(c.responseTime)}</td>
+									<td className={c.online ? undefined : 'bad'}>{c.online ? `Up (HTTP ${c.statusCode})` : describeFailure(c.statusCode, c.failureReason)}</td>
+									<td>{formatMs(c.responseTime)}</td>
 								</tr>
 							))}
-						</tbody>
-					</table>
+						</Table>
+					</section>
 				</div>
-			</section>
+			</main>
 
-			<footer className="muted small">
-				Updated {formatTime(data.generatedAt)} · refreshes every 30 seconds · Cloudflare Workers, Durable Objects &amp; Workers AI
+			<footer>
+				Checks run every 5 minutes and this page refreshes every 30 seconds. Runs on Cloudflare Workers, Durable Objects and Workers AI.{' '}
+				<a href="https://github.com/AbdullahiMo938/network-operations-agent">Source code</a>
 			</footer>
-		</main>
+		</>
 	);
 }
 
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: 'critical' }) {
+/** Says what is happening, naming the websites that are down. */
+function headline({ overall, sites }: DashboardData): string {
+	if (overall.status === 'no_data') return 'Waiting for the first checks';
+	if (overall.status === 'operational') return `All ${overall.monitoredCount} websites are up`;
+	if (overall.status === 'outage') return 'Every website is down';
+	const down = sites.filter((s) => s.currentlyOnline === false || s.activeIncident).map((s) => hostOf(s.url));
+	if (down.length === 0) return 'Some websites need attention';
+	return down.length === 1 ? `${down[0]} is down` : `${down.length} websites are down`;
+}
+
+function SiteState({ online, statusCode }: { online: boolean | null; statusCode: number | null }) {
+	if (online === null) return <p className="state">No checks yet</p>;
+	const code = statusCode ? `, HTTP ${statusCode}` : '';
+	return <p className={`state ${online ? 'good' : 'bad'}`}>{online ? `Up${code}` : `Down${code}`}</p>;
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
 	return (
-		<div className={`card kpi ${tone ?? ''}`}>
-			<span className="kpi-label">{label}</span>
-			<span className="kpi-value">{value}</span>
+		<div>
+			<dt>{label}</dt>
+			<dd>{value}</dd>
 		</div>
 	);
 }
 
-function SiteStatus({ online }: { online: boolean | null }) {
-	if (online === null) return <span className="status-pill neutral">… No data</span>;
-	return online ? <span className="status-pill good">✓ Online</span> : <span className="status-pill critical">✕ Offline</span>;
+const COLLAPSED_ROWS = 6;
+
+/** Ruled table that shows the latest rows first and the rest on request. */
+function Table({ head, children }: { head: string[]; children: ReactNode[] }) {
+	const [all, setAll] = useState(false);
+	return (
+		<>
+			<div className="table-scroll">
+				<table>
+					<thead>
+						<tr>
+							{head.map((h) => (
+								<th scope="col" key={h}>
+									{h}
+								</th>
+							))}
+						</tr>
+					</thead>
+					<tbody>{all ? children : children.slice(0, COLLAPSED_ROWS)}</tbody>
+				</table>
+			</div>
+			{children.length > COLLAPSED_ROWS && (
+				<button className="text-button" onClick={() => setAll(!all)}>
+					{all ? 'Show fewer' : `Show all ${children.length}`}
+				</button>
+			)}
+		</>
+	);
 }

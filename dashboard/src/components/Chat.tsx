@@ -74,22 +74,17 @@ export function Chat({ token, onAnswered }: Props) {
 	return (
 		<>
 			<div className="chat-head">
-				<h2>Ask the agent</h2>
+				<h2 id="chat-title">Ask the agent</h2>
 				{messages.length > 0 && (
-					<button className="small-button" onClick={clear} disabled={pending !== null}>
+					<button className="text-button" onClick={clear} disabled={pending !== null}>
 						Clear history
 					</button>
 				)}
 			</div>
-			<p className="muted small chat-note">
-				{isAdmin
-					? 'Using the admin conversation.'
-					: 'Demo chat: no sign-in needed. Covers the monitored websites, with a daily message limit. Your conversation is private to this browser and kept for 7 days.'}
-			</p>
 
-			<div className="chat chat-log" ref={log} role="log" aria-label="Chat history" tabIndex={0}>
+			<div className="transcript" ref={log} role="log" aria-label="Chat history" tabIndex={0}>
 				{messages.length === 0 && !pending && (
-					<p className="muted">Ask about website status, incidents or performance. The agent remembers the conversation.</p>
+					<p>It can check the monitored websites, look up past incidents and explain slow responses. It remembers what you asked.</p>
 				)}
 				{messages.map((m, i) => (
 					<Message key={i} role={m.role} content={m.content} />
@@ -97,20 +92,20 @@ export function Chat({ token, onAnswered }: Props) {
 				{pending && (
 					<>
 						<Message role="user" content={pending} />
-						<p className="muted">Thinking…</p>
+						<p className="working">Looking into it</p>
 					</>
 				)}
 			</div>
 			{error && (
 				<p className="error" role="alert">
-					⚠ {error}
+					{error}
 				</p>
 			)}
 
 			{messages.length === 0 && (
 				<div className="examples">
 					{EXAMPLES.map((q) => (
-						<button key={q} className="small-button" onClick={() => send(q)} disabled={pending !== null}>
+						<button key={q} className="text-button" onClick={() => send(q)} disabled={pending !== null}>
 							{q}
 						</button>
 					))}
@@ -128,12 +123,15 @@ export function Chat({ token, onAnswered }: Props) {
 					value={input}
 					maxLength={1000}
 					onChange={(e) => setInput(e.target.value)}
-					placeholder="Ask a question…"
+					placeholder="Type a question"
 				/>
 				<button type="submit" disabled={pending !== null || !input.trim()}>
 					Send
 				</button>
 			</form>
+			<p className="note">
+				{isAdmin ? 'You are in the admin conversation.' : 'No sign-in needed. Messages are limited each day, private to this browser and deleted after 7 days.'}
+			</p>
 		</>
 	);
 }
@@ -141,7 +139,7 @@ export function Chat({ token, onAnswered }: Props) {
 function Message({ role, content }: Pick<ChatTurn, 'role' | 'content'>) {
 	return (
 		<div className={`msg ${role}`}>
-			<span className="who">{role === 'user' ? 'You' : 'Agent'}</span>
+			<span className="visually-hidden">{role === 'user' ? 'You asked:' : 'Agent:'}</span>
 			{role === 'assistant' ? <Markdown text={content} /> : <p>{content}</p>}
 		</div>
 	);
